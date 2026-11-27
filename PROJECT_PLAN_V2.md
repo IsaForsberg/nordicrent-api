@@ -10,12 +10,12 @@
 
 ## Kvar att göra
 
-**Nu: steg 0 → steg 1** (se [Roadmap](#roadmap)).
+**Nu: steg 2** (dela upp `server.js`) (se [Roadmap](#roadmap)).
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
 - [x] `package.json`: `"start": "node src/server.js"`, `main` → `src/server.js`
-- [ ] Steg 1: hjälpfunktionerna
+- [x] Steg 1: hjälpfunktionerna (ApiError, parseId, requireJsonBody, asyncRoute, notFound + errorHandler med MySQL-grenar), testade 2026-11-27
 
 ---
 
@@ -45,7 +45,7 @@ _Underlag till `STARTING_POINT.md`._
 | Steg | Vad | Innehåll | Klart |
 |---:|---|---|---|
 | 0 | Förberedelse | Tagga v1 (`v1-mysql`), port 3000 (`.env`, `.env.example`, fallback), `"start"`-script och rätt `main` i `package.json` | ✅ |
-| 1 | Hjälpfunktioner | `ApiError`, `parseId`, `requireJsonBody`, `asyncRoute`, `errorHandler` (404-fallback, 400 trasig JSON, 413, 500) i `src/utils/` och `src/middleware/`. Mönster: `~/api-kurs/2026-11-23/src/http.js` | ☐ |
+| 1 | Hjälpfunktioner | `ApiError`, `parseId`, `requireJsonBody`, `asyncRoute`, `errorHandler` (404-fallback, 400 trasig JSON, 413, 500) i `src/utils/` och `src/middleware/`. Mönster: `~/api-kurs/2026-11-23/src/http.js` | ✅ |
 | 2 | Dela upp `server.js` | `app.js` (`createApp`, `express.json({limit:'16kb'})`, felhanterare sist) + `server.js` (start, databaskoll). Gamla rutter ska fortfarande fungera efteråt | ☐ |
 | 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ☐ |
 | 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ☐ |
@@ -111,6 +111,8 @@ _Underlag till `STARTING_POINT.md`._
 ---
 
 ## Öppna frågor
+
+- **Formateringsgenomgång (görs samlat senare):** 2 vs 4 mellanslag i indrag mellan filer, `if(` → `if (`, tomma rader, mellanslag runt `=`.
 
 
 
