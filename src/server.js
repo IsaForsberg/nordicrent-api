@@ -203,7 +203,7 @@ app.get('/api/reports/equipment/:id', async (req, res) => {
 });
 
 
-const PORT = Number(process.env.PORT || 3007);
+const PORT = Number(process.env.PORT || 3000);
 
 async function start() {
   await pool.query('SELECT 1');
