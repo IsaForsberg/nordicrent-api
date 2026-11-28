@@ -88,7 +88,7 @@ The total price is not stored as a column. It is calculated from `booking_lines.
 
 ## Connection between backend and frontend
 
-The database stores relationships as IDs. A row in `equipment` only has `category_id` and `depot_id`, which are numbers, for example `category_id = 1` and `depot_id = 1`. A frontend that lists equipment wants to show the user "Kayak" and "Umeå", not 1 and 1.
+The database stores relationships as IDs. A row in `equipment` only has `category_id` and `depot_id`, which are numbers, for example `category_id = 1` and `depot_id = 1`. A frontend that lists equipment wants to show the user "Single kayak" and "Umeå", not 1 and 1.
 
 The backend bridges the gap. In `GET /api/equipment` it joins `equipment` with `categories` and `depots`, so that the category name and the depot's city come from their own tables, and sends the result back as JSON that a frontend can show directly. One item from the response:
 
@@ -99,7 +99,7 @@ The backend bridges the gap. In `GET /api/equipment` it joins `equipment` with `
   "city": "Umeå",
   "status": "available",
   "current_daily_price": "350.00",
-  "category_name": "Kayak"
+  "category_name": "Single kayak"
 }
 ```
 

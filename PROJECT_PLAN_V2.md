@@ -10,12 +10,14 @@
 
 ## Kvar att göra
 
-**Nu: steg 2** (dela upp `server.js`) (se [Roadmap](#roadmap)).
+**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)).
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
 - [x] `package.json`: `"start": "node src/server.js"`, `main` → `src/server.js`
 - [x] Steg 1: hjälpfunktionerna (ApiError, parseId, requireJsonBody, asyncRoute, notFound + errorHandler med MySQL-grenar), testade 2026-11-27
+- [x] GRANTs i `setup.sql`: `UPDATE` på `bookings`, `SELECT (customer_id)` på `customers` (beslut 6)
+- [x] Steg 2: `src/app.js` (`createApp`, `express.json({ limit: '16kb' })`, `notFound` + `errorHandler` sist) och `src/server.js` (bara start + databaskoll). Testat 2026-11-27: gamla GET-rutter 200, okänd rutt 404, trasig JSON 400, 20 kB body 413
 
 ---
 
@@ -46,7 +48,7 @@ _Underlag till `STARTING_POINT.md`._
 |---:|---|---|---|
 | 0 | Förberedelse | Tagga v1 (`v1-mysql`), port 3000 (`.env`, `.env.example`, fallback), `"start"`-script och rätt `main` i `package.json` | ✅ |
 | 1 | Hjälpfunktioner | `ApiError`, `parseId`, `requireJsonBody`, `asyncRoute`, `errorHandler` (404-fallback, 400 trasig JSON, 413, 500) i `src/utils/` och `src/middleware/`. Mönster: `~/api-kurs/2026-11-23/src/http.js` | ✅ |
-| 2 | Dela upp `server.js` | `app.js` (`createApp`, `express.json({limit:'16kb'})`, felhanterare sist) + `server.js` (start, databaskoll). Gamla rutter ska fortfarande fungera efteråt | ☐ |
+| 2 | Dela upp `server.js` | `app.js` (`createApp`, `express.json({limit:'16kb'})`, felhanterare sist) + `server.js` (start, databaskoll). Gamla rutter ska fortfarande fungera efteråt | ✅ |
 | 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ☐ |
 | 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ☐ |
 | 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ☐ |
@@ -107,6 +109,15 @@ _Underlag till `STARTING_POINT.md`._
 ---
 
 ## Lämna in
+
+---
+
+## Förbättringsförslag (efter v2)
+
+- **Modell och exemplar i två tabeller.** I dag har varje exemplar bara `model_name`, kategori, depå, pris och status. Mer info om själva modellen (längd på skidor, antal personer i tältet, motor eller inte på cykeln) skulle passa i en ny tabell `equipment_models` (modell, kategori, egenskaper, ev. bild/beskrivning) där `equipment` pekar på modellen och bara håller det som gäller exemplaret (depå, status, inköpsdatum). Egenskaperna skiljer sig per kategori, samma problem som `checklist` i MongoDB, så antingen en JSON-kolumn eller kolumner per kategori. Inte i v2: kontraktet och frontenden har bara fem fält, och uppgiften säger att ett fungerande schema inte ska byggas om utan anledning.
+- **Översikt för personalen:** en rutt som räknar fram antal lediga per kategori och depå (`COUNT … GROUP BY`), i stället för en `quantity`-kolumn. Motivering till varför `quantity` inte finns står i README ("One row per physical item").
+
+**Beslut 2026-11-28:** finare kategorier i `seed.sql` (9 st, id 1–4 behåller sin betydelse) + 10 nya exemplar (13–22). Modellnamnen ändras inte: kategorin säger redan vilken typ det är.
 
 ---
 

@@ -18,13 +18,21 @@ INSERT INTO depots (depot_id, name, city, address) VALUES
     (3, 'NordicRent Hamnen', 'Göteborg', 'Packhusplatsen 6');
 
 -- ---------------------------------------------------------------------------
--- Categories (4)
+-- Categories (9)
+-- The category tells what type of item it is (single or double kayak, 2- or
+-- 4-person tent ...), so the model name does not have to. Customers and staff
+-- filter on it. IDs 1-4 keep their old meaning, so the old bookings still make sense.
 -- ---------------------------------------------------------------------------
 INSERT INTO categories (category_id, name, description) VALUES
-    (1, 'Kayak', 'Single and double sea kayaks, delivered with paddles and spray skirts'),
-    (2, 'Electric bike', 'Electric bikes for city and gravel, delivered with helmet and charger'),
-    (3, 'Tent', 'Two person tents for hiking and camping'),
-    (4, 'Cross-country skis', 'Classic cross-country skis, delivered with poles');
+    (1, 'Single kayak', 'One person sea kayaks, delivered with paddle and spray skirt'),
+    (2, 'Electric bike', 'Electric bikes for city and commuting, delivered with helmet and charger'),
+    (3, '2-person tent', 'Two person tents for hiking and camping'),
+    (4, 'Classic XC skis', 'Classic cross-country skis for prepared tracks, delivered with poles'),
+    (5, 'Double kayak', 'Two person sea kayaks, delivered with two paddles and spray skirts'),
+    (6, 'Gravel bike', 'Gravel bikes for gravel roads and long tours, delivered with helmet'),
+    (7, 'Mountain bike', 'Mountain bikes for forest trails, delivered with helmet'),
+    (8, '4-person tent', 'Four person tents for families and groups'),
+    (9, 'Touring skis', 'Wider skis with metal edges for tours off the prepared tracks, delivered with poles');
 
 -- ---------------------------------------------------------------------------
 -- Customers (8): 7 active, 1 anonymized
@@ -41,9 +49,11 @@ INSERT INTO customers (customer_id, first_name, last_name, email, phone, deleted
     (8, NULL, NULL, NULL, NULL, '2026-09-30 10:15:00');
 
 -- ---------------------------------------------------------------------------
--- Equipment (12)
+-- Equipment (22)
+-- Each row is one physical item (no quantity column): two Prijon Kodiak = items 1 and 3.
 -- Status: 4, 10, 11 are rented (on the active bookings 12 and 13),
 -- 8 is in maintenance, 12 is retired (still referenced by an old booking).
+-- Items 13-22 were added for API v2 (one or two per new category), none are booked.
 -- ---------------------------------------------------------------------------
 INSERT INTO equipment (equipment_id, category_id, depot_id, model_name, daily_price, purchase_date, status) VALUES
     (1,  1, 1, 'Prijon Kodiak',            350.00, '2024-04-10', 'available'),
@@ -57,7 +67,17 @@ INSERT INTO equipment (equipment_id, category_id, depot_id, model_name, daily_pr
     (9,  3, 3, 'Hilleberg Nallo 2',        200.00, '2025-05-09', 'available'),
     (10, 4, 2, 'Fischer Twin Skin Pro',    150.00, '2024-11-01', 'rented'),
     (11, 4, 1, 'Madshus Redline',          175.00, '2025-10-20', 'rented'),
-    (12, 1, 1, 'Tahe Marine Greenland',    380.00, '2021-06-01', 'retired');
+    (12, 1, 1, 'Tahe Marine Greenland',    380.00, '2021-06-01', 'retired'),
+    (13, 5, 3, 'Prijon Excursion',         550.00, '2025-04-15', 'available'),
+    (14, 5, 1, 'Point 65 Tequila GTX',     500.00, '2025-05-20', 'available'),
+    (15, 6, 1, 'Specialized Diverge',      300.00, '2025-03-01', 'available'),
+    (16, 6, 3, 'Canyon Grizl',             325.00, '2026-04-12', 'available'),
+    (17, 7, 2, 'Trek Marlin 7',            350.00, '2025-06-05', 'available'),
+    (18, 7, 3, 'Cube Stereo',              375.00, '2026-05-18', 'available'),
+    (19, 8, 2, 'Hilleberg Keron 4',        300.00, '2024-06-10', 'available'),
+    (20, 8, 1, 'Nordisk Oppland 4',        275.00, '2025-05-02', 'available'),
+    (21, 9, 2, 'Åsnes Ingstad',            200.00, '2025-10-01', 'available'),
+    (22, 9, 2, 'Fischer E99 Crown',        225.00, '2025-10-01', 'available');
 
 -- ---------------------------------------------------------------------------
 -- Bookings (16)

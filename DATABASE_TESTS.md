@@ -31,15 +31,17 @@ ORDER BY d.city, current_daily_price;
 ```
 
 **Expected result:**
-- 12 rows, one per equipment item in the seed data. No item is lost in the (inner) JOIN, because `depot_id` and `category_id` are `NOT NULL` foreign keys, so every item has exactly one existing depot and one existing category.
+- 22 rows, one per equipment item in the seed data (12 before the seed was extended for API v2 on 2026-11-28). No item is lost in the (inner) JOIN, because `depot_id` and `category_id` are `NOT NULL` foreign keys, so every item has exactly one existing depot and one existing category.
 - All statuses are included, also `maintenance` (item 8) and `retired` (item 12), since the query does not filter on status.
-- `city` and `category_name` show names (for example `Umeå` and `Kayak`), not ids.
+- `city` and `category_name` show names (for example `Umeå` and `Single kayak`), not ids.
 - Sorted by city, and by price ascending within each city.
 
 **Actual result (2026-11-14):** As expected.
 - 12 rows, including the retired item 12.
 - City order: Göteborg, Östersund, Umeå. The default collation `utf8mb4_0900_ai_ci` is accent-insensitive, so `Ö` is sorted as `O`. A Swedish collation would have put Östersund last.
 - Prices ascending within each city (for example Göteborg: 200.00, 350.00, 450.00).
+
+**After the v2 seed (2026-11-28):** the seed now has 9 categories and 22 items. Expected when run again: 22 rows, Göteborg prices 200.00, 325.00, 350.00, 375.00, 450.00, 550.00. Not yet re-run.
 
 **Decision after the test:** the retired item is kept in the result on purpose. Query 1 lists the whole inventory, and `status` is shown for every item, so retired equipment is visible as retired. Counting queries filter it out instead (query 2 uses `WHERE e.status <> 'retired'`).
 

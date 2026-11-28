@@ -88,7 +88,7 @@ Stop the API with **Ctrl+C** in the terminal.
 Run both files **as root** (or another admin user), in this order:
 
 1. `database/setup.sql`: drops and recreates the database `nordicrent_api`, creates all tables and constraints, and creates the application user with its privileges.
-2. `database/seed.sql`: inserts the sample data (3 depots, 4 categories, 8 customers, 12 equipment items, 16 bookings, 22 booking lines).
+2. `database/seed.sql`: inserts the sample data (3 depots, 9 categories, 8 customers, 22 equipment items, 16 bookings, 22 booking lines).
 
 For example from the terminal:
 
@@ -102,6 +102,8 @@ mysql -u root -p < database/seed.sql
 **Resetting:** run the same two files again. `setup.sql` starts with `DROP DATABASE IF EXISTS`, so `setup.sql` → `seed.sql` always gives the same starting point, with the same IDs. Run this before testing, since the tests in `DATABASE_TESTS.md` and the transactions in `queries.sql` add rows. The MongoDB collection is not reset by these files.
 
 The sample data in `database/seed.sql` was generated with the help of an AI tool. I designed the structure of the data myself and gave clear instructions about what it should contain: how many depots, categories, equipment items and customers, how the bookings should be spread across the customers (one customer with four bookings, one with three, several with two, some with one) and which bookings should be finished, ongoing or planned. I then went through the data, ran it against the database and verified that it matches what I asked for.
+
+For API v2 the categories were made more specific (for example `Single kayak` / `Double kayak` and `2-person tent` / `4-person tent` instead of just `Kayak` and `Tent`), and ten items (13–22) were added so that every category has equipment. Category ids 1–4 keep their old meaning, so the existing bookings are unchanged.
 
 ---
 
@@ -196,6 +198,19 @@ Dependencies that were removed by splitting the tables:
 - **Dates and customer** belong to the whole booking, so they are stored in `bookings`, not repeated on every booking line.
 
 The price on `booking_lines` is not a repeated copy, see below.
+
+### One row per physical item (no quantity column)
+
+Each row in `equipment` is **one physical item** with its own id, not a product with a stock quantity. Two Prijon Kodiak kayaks are two rows (items 1 and 3). A `quantity` column was considered, as in a warehouse system, but it does not fit a rental business, because every item has things of its own:
+
+- **its own status:** one kayak can be in maintenance while the other is rented out
+- **its own bookings:** the overlap check is about *this* kayak on *these* dates
+- **its own condition reports** in MongoDB: a crack belongs to one specific item
+- **its own depot**
+
+With `quantity = 2` on one row it would no longer be possible to tell *which* kayak is damaged or rented. The number of items is still available, but it is **calculated** instead of stored, for example `COUNT(*) … WHERE status = 'available' GROUP BY category, depot`. This is the same principle as the total price of a booking: a stored count could drift away from the real rows.
+
+The type of item (single or double kayak, 2- or 4-person tent, gravel bike or mountain bike …) is given by the **category**, which is what customers and staff filter on.
 
 ### Price stored on booking lines
 
