@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)).
+**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.2** (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -18,6 +18,39 @@
 - [x] Steg 1: hjälpfunktionerna (ApiError, parseId, requireJsonBody, asyncRoute, notFound + errorHandler med MySQL-grenar), testade 2026-11-27
 - [x] GRANTs i `setup.sql`: `UPDATE` på `bookings`, `SELECT (customer_id)` på `customers` (beslut 6)
 - [x] Steg 2: `src/app.js` (`createApp`, `express.json({ limit: '16kb' })`, `notFound` + `errorHandler` sist) och `src/server.js` (bara start + databaskoll). Testat 2026-11-27: gamla GET-rutter 200, okänd rutt 404, trasig JSON 400, 20 kB body 413
+- [x] Postman (2026-11-28): lärarens collection + environment kopierade till `postman/` och importerade, `NordicRent Local` aktiv, `missingId` = `999999` (se nedan). GET health → 200.
+- [x] Seed (2026-11-28): 9 kategorier, 10 nya exemplar (13–22). Motivering till "ingen quantity" i README, modell/exemplar-idén under [Förbättringsförslag](#förbättringsförslag-efter-v2).
+- [x] 3.1 (2026-11-28): `GET /api/equipment` genom router → service → repository → `toApiEquipment`. Testat: 200, 21 artiklar (retired borta), bara `available`/`unavailable`, `dailyRate` som tal. Committat.
+- [ ] Ta bort den bortkommenterade gamla GET-rutten i `app.js` (om den inte redan är borttagen)
+
+### Steg 3 i delsteg
+
+| # | Vad | Klart |
+|---|---|---|
+| 3.1 | `toApiEquipment` + `EquipmentService.list()` + `equipment.routes.js` (`createEquipmentRouter(service)`) + koppling i `app.js` | ✅ |
+| 3.2 | `GET /api/equipment/:id`: `parseId` i routen, `get(id)` i servicen (404), `findById` i repositoryt | ☐ |
+| 3.3 | `validateEquipmentBody` + `POST` (namn → id i servicen, `CURRENT_DATE`, 201 + `Location`) | ☐ |
+| 3.4 | `PUT` + `PATCH` (`partial`, rented-regler, 409) | ☐ |
+| 3.5 | `DELETE` (soft delete, 204, 409 om rented) | ☐ |
+| 3.6 | Filter (`status`, `category`, `depot`) + `sort` med vitlista | ☐ |
+| 3.7 | Ta bort de gamla utrustningsrutterna (och ev. `dbFailure`) ur `app.js` | ☐ |
+
+**Hur lagren hänger ihop (3.1):**
+```
+app.js:  pool → new EquipmentRepository(pool) → new EquipmentService(repo) → createEquipmentRouter(service)
+         app.use('/api/equipment', router)   (före notFound + errorHandler)
+```
+- Repositoryt: bara SQL, returnerar rader som de ser ut i databasen.
+- Servicen: regler + `rows.map(toApiEquipment)`. Importerar **inte** repositoryt, får det via `constructor` (dependency injection).
+- Routern: HTTP (`req`, `res`, statuskod). `asyncRoute` skickar fel till `errorHandler`, så ingen `try/catch`.
+- `toApiEquipment(row)`: en rad in, ett API-objekt ut. Översätter namn, `Number()` på priset (`DECIMAL` kommer som text från `mysql2`), status `available` → `available`, allt annat → `unavailable`.
+- CampusTalks hade ingen Router och ingen injection (`store.js` importerade `pool` själv och hade både SQL och regler).
+
+**Att börja med i 3.2 (frågor från 2026-11-28):**
+1. Lärarens `if (!record)` fungerar inte med min `findById`, eftersom den returnerar en **array** och `![]` är `false` (tom array är truthy). Ska `findById` returnera `rows[0] || null`?
+2. `findById` hämtar bara `equipment_id`, men `toApiEquipment` behöver alla fält (namn, kategori, depå, pris, status), annars `undefined`/`NaN`. Behövs samma SELECT + JOIN som i `findAll()`? Går det att skriva den en gång (som `SESSION_COLUMNS` i CampusTalks `store.js`)?
+3. `findById` används redan av den gamla `POST /api/reports` (`rows.length`). Väg A: ändra `findById` och fixa rapportrutten (`if (!row)`). Väg B: ny metod för `GET /:id`. Välj.
+4. Variabelnamn: hellre `row`/`equipmentRow` än lärarens `record`.
 
 ---
 
@@ -33,7 +66,8 @@ _Underlag till `STARTING_POINT.md`._
 |---|---|---|---|
 | 1 | Status: `available/rented/maintenance/retired` i databasen ↔ `available/unavailable` i API:et (åt båda hållen) | **Ut (DB → API):** `available` → `available`; `rented`, `maintenance`, `retired` → `unavailable`. Alla fyra värden finns kvar i databasen. **In (API → DB):** `rented` sätts bara av bokningarna, aldrig av klienten. Klientens `available` → `available`, `unavailable` → `maintenance`. **Om artikeln är `rented`:** `unavailable` → statusen behålls som `rented` (övriga fält uppdateras); `available` → `409` (t.ex. `EQUIPMENT_RENTED`). DELETE på en uthyrd artikel → också `409` (i v1 blev det 404). Reglerna ligger i servicen. **Retired:** syns aldrig. Alla läsfrågor har `status <> 'retired'`, så retired kommer inte med i listan och `GET /:id` ger 404. | Frontenden och kontraktet känner bara till två värden; databasen behöver fyra för bokningslogiken. Uppgiften: en retired resurs får inte återkomma i den aktiva listan. Frontenden skickar alltid status vid PUT, så en ändring av bara priset får inte göra en uthyrd artikel till `maintenance`. Bara en bokning (retur) får avsluta `rented`. |
 | 2 | `purchase_date` är `NOT NULL` men finns inte i kontraktet | POST: dagens datum (`CURRENT_DATE` i INSERT). PUT/PATCH ändrar det aldrig. Visas inte i API:et. | En artikel som läggs in i systemet köps in ungefär då. Kontraktet har bara fem redigerbara fält, så klienten kan inte skicka det. |
-| 3 | Kategori och depå skickas som namn: vad händer om namnet inte finns? | Validatorn kollar formatet. Servicen frågar repositoryt om namnet finns, annars `400` (t.ex. `INVALID_CATEGORY` / `INVALID_DEPOT`). | 400 = klienten skickade felaktig data i body. 404 gäller resursen i URL:en. Samma mönster som `INVALID_ROOM` i CampusTalks. |
+| 3 | Kategori och depå skickas som namn: vad händer om namnet inte finns? | Validatorn kollar formatet. Servicen frågar repositoryt om namnet finns, annars `400` (t.ex. `INVALID_CATEGORY` / `INVALID_DEPOT`). **Depå i API:et (2026-11-28):** `"NordicRent Centrum, Umeå"` = `CONCAT(d.name, ', ', d.city) AS depot_name_city`. Uppslagningen i 3.3 måste använda samma ordning (`WHERE CONCAT(name, ', ', city) = ?`). | 400 = klienten skickade felaktig data i body. 404 gäller resursen i URL:en. Samma mönster som `INVALID_ROOM` i CampusTalks. Bara staden räcker inte: en stad kan ha flera depåer. Kombinationen namn + stad är `UNIQUE` (`uq_depot_location`). |
+| 3b | `missingId` i Postman | `999999` i stället för lärarens `4294967295`. | Min `parseId` har gränsen 2147483647 (signed `INT`, som id-kolumnerna i `setup.sql`), så 4294967295 ger `400 INVALID_ID`, inte 404. Läraren skriver att `missingId` ska anpassas så att det saknas i den egna databasen. 4294967295 → 400 testas som eget gränsfall i `MANUAL_CHECKS.md`. |
 | 4 | `quantity` i bokningsrader | `quantity` måste vara `1`, annars `400`. | Varje rad i `equipment` är ett fysiskt exemplar med unikt id (t.ex. två Prijon Kodiak = id 1 och 3). Fler exemplar = fler items. `UNIQUE (booking_id, equipment_id)` stoppar samma exemplar två gånger. |
 | 5 | Datum: får `startDate` vara samma dag som `endDate`? | Behåller regeln från v1: `endDate` måste vara efter `startDate` (minst ett dygn). | Hyra per dygn, `daily_price` och `DATE`-kolumner. Uppgiften säger: återanvänd dina verkliga bokningsregler. |
 | 6 | GRANTs för de nya rutterna | **Räcker redan:** `categories`/`depots` SELECT (rutt 8–9), `bookings`/`booking_lines` SELECT (rutt 10–11). **Nytt:** `UPDATE` på `bookings` (rutt 13). **`customers`:** `GRANT SELECT (customer_id)`, bara kolumnen, så API:et kan kolla att kunden finns men aldrig läsa personuppgifter. DELETE behövs fortfarande inte (soft delete = UPDATE). | Minsta möjliga rättigheter: bara det rutterna faktiskt gör. Kolumn-grant skyddar personuppgifterna i `customers` (samma tanke som i v1, där app-användaren inte fick något där). |
