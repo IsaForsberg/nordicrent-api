@@ -1,0 +1,608 @@
+{
+  "info": {
+    "_postman_id": "20fe4dd7-26f0-48fb-b140-1f649cdd4195",
+    "name": "NordicRent API v2 | Manual classroom requests",
+    "description": "Student reference requests. Import NordicRent Local environment, use Send manually, replace example IDs/values. No automated tests or scripts. Includes all 15 required routes plus negative scenarios.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Health & lookups",
+      "item": [
+        {
+          "name": "GET health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health",
+            "description": "200 OK. API HTTP service is available. This does not necessarily verify every database operation."
+          }
+        },
+        {
+          "name": "GET categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/categories",
+            "description": "200 OK. Expect an array of {id,name} from existing MySQL categories."
+          }
+        },
+        {
+          "name": "GET depots",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/depots",
+            "description": "200 OK. Expect an array of {id,name} from existing MySQL depots."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Equipment - successful requests",
+      "item": [
+        {
+          "name": "GET equipment list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "200 OK. Must return an array with id, name, category, depot, dailyRate, status."
+          }
+        },
+        {
+          "name": "GET equipment filtered and sorted",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment?status=available&sort=dailyRate",
+            "description": "200 OK. Query filter and sort must work; adjust filters to your data."
+          }
+        },
+        {
+          "name": "GET one existing equipment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/{{equipmentId}}",
+            "description": "200 OK. equipmentId must be an existing MySQL equipment ID."
+          }
+        },
+        {
+          "name": "POST create equipment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "201 Created + Location + created object. Change name if a unique (name,depot) rule would conflict. Copy returned ID into newEquipmentId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET newly created equipment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/{{newEquipmentId}}",
+            "description": "200 OK after updating environment newEquipmentId from POST response; initial value 0 is a placeholder."
+          }
+        },
+        {
+          "name": "PUT replace newly created equipment",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/{{newEquipmentId}}",
+            "description": "200 OK. PUT requires ALL five editable fields, not id. Run only after POST and setting newEquipmentId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern Updated\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 199,\n  \"status\": \"available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH update new equipment dailyRate",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/{{newEquipmentId}}",
+            "description": "200 OK. PATCH one field; confirm the other fields remain unchanged.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyRate\": 229\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE newly created equipment",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/{{newEquipmentId}}",
+            "description": "204 No Content. Use an item you just created with no bookings; active booking may produce genuine 409."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Bookings - successful requests",
+      "item": [
+        {
+          "name": "GET booking list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/bookings",
+            "description": "200 OK. Expect an array containing bookings."
+          }
+        },
+        {
+          "name": "GET one existing booking",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/bookings/{{bookingId}}",
+            "description": "200 OK. bookingId must refer to an existing booking and include lines/items."
+          }
+        },
+        {
+          "name": "POST booking with line items",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/bookings",
+            "description": "201 Created + Location. Adjust customerId, equipmentId and dates to your live data. Requires transactional booking + lines. Copy returned ID into newBookingId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"startDate\": \"2026-12-20\",\n  \"endDate\": \"2026-12-21\",\n  \"items\": [\n    {\n      \"equipmentId\": {{equipmentId}},\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH cancel created booking",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/bookings/{{newBookingId}}/status",
+            "description": "200 OK if transition is permitted. newBookingId must be set from the successful POST.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 MongoDB reports - successful requests",
+      "item": [
+        {
+          "name": "POST report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reports",
+            "description": "201 Created. Change equipmentId to an existing MySQL item. Stores flexible report document in MongoDB.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipmentId\": {{equipmentId}},\n  \"notes\": \"Postman manual example: inspected straps\",\n  \"checklist\": [\n    \"straps\",\n    \"clips\"\n  ],\n  \"damageFlag\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET reports for equipment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/equipment/{{equipmentId}}",
+            "description": "200 OK. Return array of MongoDB reports for equipmentId."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Errors & boundaries - manual",
+      "item": [
+        {
+          "name": "GET invalid equipment ID text -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/abc",
+            "description": "Expected 400 INVALID_ID. Never send abc as SQL id."
+          }
+        },
+        {
+          "name": "GET missing equipment ID -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/{{missingId}}",
+            "description": "Expected 404 only when missingId really does not exist in your database."
+          }
+        },
+        {
+          "name": "POST equipment missing required field -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "Expected 400. status missing; ensure full-body validation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Missing Status\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST equipment negative dailyRate -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "Expected 400. dailyRate must be > 0.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Negative Rate\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": -5,\n  \"status\": \"available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST equipment unknown field -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "Expected 400. Reject unknown keys.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\",\n  \"secretField\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST wrong Content-Type -> 415",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "Expected 415. Set Content-Type: text/plain on purpose. If endpoint returns 400 or 500, inspect middleware order. This request intentionally uses a non-JSON body.",
+            "body": {
+              "mode": "raw",
+              "raw": "plain text not JSON",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT equipment incomplete body -> 400",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/{{equipmentId}}",
+            "description": "Expected 400. PUT requires complete editable representation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Only one field\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH equipment empty body -> 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/{{equipmentId}}",
+            "description": "Expected 400. PATCH requires at least one editable key.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE missing equipment -> 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/{{missingId}}",
+            "description": "Expected 404 if missingId is actually absent. No body."
+          }
+        },
+        {
+          "name": "GET invalid sort option -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment?sort=DROP_TABLE",
+            "description": "Expected 400 for unsupported sort value. Do not concatenate arbitrary sort strings into SQL."
+          }
+        },
+        {
+          "name": "GET invalid booking ID -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/bookings/not-a-number",
+            "description": "Expected 400 INVALID_ID."
+          }
+        },
+        {
+          "name": "POST booking with empty items -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/bookings",
+            "description": "Expected 400. Booking must have at least one line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"startDate\": \"2026-12-20\",\n  \"endDate\": \"2026-12-21\",\n  \"items\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST booking invalid date order -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/bookings",
+            "description": "Expected 400. endDate cannot be earlier than startDate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"startDate\": \"2026-12-22\",\n  \"endDate\": \"2026-12-20\",\n  \"items\": [\n    {\n      \"equipmentId\": {{equipmentId}},\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST report invalid damageFlag -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reports",
+            "description": "Expected 400. damageFlag must be boolean.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipmentId\": {{equipmentId}},\n  \"notes\": \"Postman manual example: inspected straps\",\n  \"checklist\": [\n    \"straps\",\n    \"clips\"\n  ],\n  \"damageFlag\": \"yes\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET unknown route -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/this-route-does-not-exist",
+            "description": "Expected 404 JSON error from final fallback middleware."
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Conflicts - require your real data",
+      "item": [
+        {
+          "name": "POST duplicate equipment (conditional 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment",
+            "description": "Run only if your backend has a real unique name+depot rule AND the first POST with these values succeeded. Expected 409. Otherwise demonstrate your chosen real conflict instead. Do not hardcode 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST overlapping booking (conditional 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/bookings",
+            "description": "Run after creating an active booking for the same equipment/date range. Expected 409 only when your actual booking rule detects overlap. Adjust IDs/dates and demonstrate rollback.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"startDate\": \"2026-12-20\",\n  \"endDate\": \"2026-12-21\",\n  \"items\": [\n    {\n      \"equipmentId\": {{equipmentId}},\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "apiVersion",
+      "value": "v2",
+      "type": "string"
+    }
+  ]
+}

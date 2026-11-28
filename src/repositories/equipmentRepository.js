@@ -10,10 +10,11 @@ class EquipmentRepository {
 
   async findAll() {
     const [rows] = await this.pool.execute(
-      `SELECT e.equipment_id, e.model_name, d.city, e.status, e.daily_price AS current_daily_price, c.name AS category_name
+      `SELECT e.equipment_id, e.model_name, CONCAT(d.name, ', ', d.city) AS depot_name_city, e.status, e.daily_price AS current_daily_price, c.name AS category_name
        FROM equipment AS e
        JOIN depots AS d ON d.depot_id = e.depot_id
        JOIN categories AS c ON c.category_id = e.category_id
+       WHERE e.status <> 'retired'
        ORDER BY d.city, current_daily_price;`
     );
     return rows;
