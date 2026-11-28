@@ -6,6 +6,8 @@ const { notFound, errorHandler } = require('./middleware/errorHandler')
 const EquipmentRepository = require('./repositories/equipmentRepository');
 const { reportsCollection } = require('./config/mongo');
 const { positiveId, validEquipment, validBooking, validReport } = require('./validation');
+const EquipmentService = require('./services/equipmentService');
+const createEquipmentRouter = require('./routes/equipment.routes');
 
 function createApp() {
   const app = express();
@@ -32,17 +34,20 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 
 const equipmentRepository = new EquipmentRepository(pool);
+const equipmentService = new EquipmentService(equipmentRepository);  
+app.use('/api/equipment', createEquipmentRouter(equipmentService));
 
-// GET /api/equipment: all equipment with city and category name (JOIN).
-app.get('/api/equipment', async (req, res) => {
-  try {
-    const rows = await equipmentRepository.findAll();
-    return res.json(rows);
-  } catch (error) {
-    console.error('GET /api/equipment failed:', error.message);
-    return dbFailure(error, res);
-  }
-});
+// OLD v1 route, replaced by the equipment router (step 3.1). Remove when the new one is tested.
+// // GET /api/equipment: all equipment with city and category name (JOIN).
+// app.get('/api/equipment', async (req, res) => {
+//   try {
+//     const rows = await equipmentRepository.findAll();
+//     return res.json(rows);
+//   } catch (error) {
+//     console.error('GET /api/equipment failed:', error.message);
+//     return dbFailure(error, res);
+//   }
+// });
 
 // POST /api/equipment: adds a new item → 201 + equipment_id.
 app.post('/api/equipment', async (req, res) => {
