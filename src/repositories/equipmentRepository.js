@@ -29,13 +29,13 @@ class EquipmentRepository {
     return result.insertId;
   }
 
-  // update and retire return affectedRows: 0 = no matching row → the route answers 404.
+  // Returns affectedRows: 0 = the item is missing or retired → the service answers 404.
   async update(id, data) {
     const [result] = await this.pool.execute(
       `UPDATE equipment
-       SET category_id=?, depot_id=?, model_name=?, daily_price=?, purchase_date=?
-       WHERE equipment_id=? AND status <> 'retired'`,
-      [Number(data.category_id), Number(data.depot_id), data.model_name.trim(), data.daily_price, data.purchase_date, Number(id)]
+       SET category_id = ?, depot_id = ?, model_name = ?, daily_price = ?, status = ?
+       WHERE equipment_id = ? AND status <> 'retired'`,
+      [data.categoryId, data.depotId, data.name, data.dailyRate, data.status, id]
     );
     return result.affectedRows;
   }

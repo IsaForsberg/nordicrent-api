@@ -25,7 +25,23 @@ function createEquipmentRouter(service) {
         const created = await service.create(input);
         res.status(201).location(`/api/equipment/${created.id}`).json(created);
     }));
-    
+
+    router.put('/:id', asyncRoute(async (req, res) => {
+        const id = parseId(req.params.id);
+        requireJsonBody(req);
+        const input = validateEquipmentBody(req.body);
+        const updated = await service.update(id, input);
+        res.status(200).json(updated);
+    }));
+
+    router.patch('/:id', asyncRoute(async (req, res) => {
+        const id = parseId(req.params.id);
+        requireJsonBody(req);
+        const input = validateEquipmentBody(req.body, { partial: true });
+        const updated = await service.update(id, input);
+        res.status(200).json(updated);
+    }));
+
     return router;
 }
 

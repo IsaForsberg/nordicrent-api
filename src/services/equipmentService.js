@@ -24,26 +24,73 @@ class EquipmentService {
       return toApiEquipment(row);
     }
 
-    async create(input) {
-      const categoryId = await this.repository.findCategoryIdByName(input.category);
+    // Names from the API → ids in the database. Unknown name → 400 (decision 3).
+    async resolveIds(category, depot) {
+      const categoryId = await this.repository.findCategoryIdByName(category);
       if (categoryId === null) {
-        throw new ApiError(400, 'INVALID_CATEGORY', `Unknown category: ${input.category}`);
+        throw new ApiError(400, 'INVALID_CATEGORY', `Unknown category: ${category}`);
       }
-
-      const depotId = await this.repository.findDepotIdByNameCity(input.depot);
+      const depotId = await this.repository.findDepotIdByNameCity(depot);
       if (depotId === null) {
-        throw new ApiError(400, 'INVALID_DEPOT', `Unknown depot: ${input.depot}`);
+        throw new ApiError(400, 'INVALID_DEPOT', `Unknown depot: ${depot}`);
       }
+      return { categoryId: categoryId, depotId: depotId };
+    }
+
+    async create(input) {
+      const ids = await this.resolveIds(input.category, input.depot);
 
       const newId = await this.repository.create({
         name: input.name,
-        categoryId: categoryId,
-        depotId: depotId,
+        categoryId: ids.categoryId,
+        depotId: ids.depotId,
         dailyRate: input.dailyRate,
         status: toDbStatus(input.status)
       });
 
       return this.get(newId);
+    }
+
+    async update(id, input) {
+      // 1. The item as it is now (404 if missing or retired).
+      const row = await this.repository.findById(id);
+      if (!row) {
+        throw new ApiError(404, 'EQUIPMENT_NOT_FOUND', 'Equipment not found');
+      }
+
+      // 2. PATCH: fields that were not sent keep their current value.
+      const name = input.name ?? row.model_name;
+      const category = input.category ?? row.category_name;
+      const depot = input.depot ?? row.depot_name_city;
+      const dailyRate = input.dailyRate ?? Number(row.current_daily_price);
+
+      // 3. Status rules (decision 1). Only a booking can end 'rented'.
+      let status;
+      if (input.status === undefined) {
+        status = row.status;
+      } else if (row.status === 'rented') {
+        if (input.status === 'available') {
+          throw new ApiError(409, 'EQUIPMENT_RENTED', 'The equipment is rented and cannot be set to available');
+        }
+        status = 'rented';
+      } else {
+        status = toDbStatus(input.status);
+      }
+
+      // 4. Names → ids, then save.
+      const ids = await this.resolveIds(category, depot);
+      const affectedRows = await this.repository.update(id, {
+        name: name,
+        categoryId: ids.categoryId,
+        depotId: ids.depotId,
+        dailyRate: dailyRate,
+        status: status
+      });
+      if (affectedRows === 0) {
+        throw new ApiError(404, 'EQUIPMENT_NOT_FOUND', 'Equipment not found');
+      }
+
+      return this.get(id);
     }
 }
 
