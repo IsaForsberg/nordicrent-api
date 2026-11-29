@@ -37,17 +37,6 @@ const equipmentRepository = new EquipmentRepository(pool);
 const equipmentService = new EquipmentService(equipmentRepository);  
 app.use('/api/equipment', createEquipmentRouter(equipmentService));
 
-// OLD v1 route, replaced by the equipment router (step 3.1). Remove when the new one is tested.
-// // GET /api/equipment: all equipment with city and category name (JOIN).
-// app.get('/api/equipment', async (req, res) => {
-//   try {
-//     const rows = await equipmentRepository.findAll();
-//     return res.json(rows);
-//   } catch (error) {
-//     console.error('GET /api/equipment failed:', error.message);
-//     return dbFailure(error, res);
-//   }
-// });
 
 // POST /api/equipment: adds a new item → 201 + equipment_id.
 app.post('/api/equipment', async (req, res) => {
