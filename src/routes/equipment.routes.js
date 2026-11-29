@@ -42,6 +42,12 @@ function createEquipmentRouter(service) {
         res.status(200).json(updated);
     }));
 
+    router.delete('/:id', asyncRoute(async (req, res) => {
+        const id = parseId(req.params.id);
+        await service.retire(id);
+        res.status(204).end();
+    }));
+
     return router;
 }
 

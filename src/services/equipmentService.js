@@ -92,6 +92,22 @@ class EquipmentService {
 
       return this.get(id);
     }
+
+    // Soft delete: the row is kept for the booking history (decision 1).
+    async retire(id) {
+      const row = await this.repository.findById(id);
+      if (!row) {
+        throw new ApiError(404, 'EQUIPMENT_NOT_FOUND', 'Equipment not found');
+      }
+      if (row.status === 'rented') {
+        throw new ApiError(409, 'EQUIPMENT_RENTED', 'The equipment is rented and cannot be retired');
+      }
+
+      const affectedRows = await this.repository.retire(id);
+      if (affectedRows === 0) {
+        throw new ApiError(409, 'EQUIPMENT_RENTED', 'The equipment is rented and cannot be retired');
+      }
+    }
 }
 
 module.exports = EquipmentService;

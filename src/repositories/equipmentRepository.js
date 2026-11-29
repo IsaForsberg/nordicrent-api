@@ -46,7 +46,7 @@ class EquipmentRepository {
       `UPDATE equipment
        SET status='retired'
        WHERE equipment_id=? AND status<>'retired' AND status<>'rented'`,
-      [Number(id)]
+      [id]
     );
     return result.affectedRows;
   }
