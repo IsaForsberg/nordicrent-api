@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.2** (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
+**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.6** (filter + sortering), sedan 3.7 (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -21,17 +21,20 @@
 - [x] Postman (2026-11-28): lärarens collection + environment kopierade till `postman/` och importerade, `NordicRent Local` aktiv, `missingId` = `999999` (se nedan). GET health → 200.
 - [x] Seed (2026-11-28): 9 kategorier, 10 nya exemplar (13–22). Motivering till "ingen quantity" i README, modell/exemplar-idén under [Förbättringsförslag](#förbättringsförslag-efter-v2).
 - [x] 3.1 (2026-11-28): `GET /api/equipment` genom router → service → repository → `toApiEquipment`. Testat: 200, 21 artiklar (retired borta), bara `available`/`unavailable`, `dailyRate` som tal. Committat.
-- [ ] Ta bort den bortkommenterade gamla GET-rutten i `app.js` (om den inte redan är borttagen)
+- [x] Ta bort den bortkommenterade gamla GET-rutten i `app.js` (2026-11-29)
+- [x] 3.2–3.5 (2026-11-29): `GET /:id`, `POST`, `PUT`, `PATCH`, `DELETE` genom routern. Alla testade i Postman (02, 05 + egna requests). Committat.
+- [x] Postman-collectionen (2026-11-29): lärarens `"Camping"`/`"Malmö"` bytta mot `"2-person tent"`/`"NordicRent Centrum, Umeå"` i 6 bodies, plus 3 egna requests i 05 (retired id 12 → 404, rented id 4 → 409 / 200). Omimporterad med Replace.
+- [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
 ### Steg 3 i delsteg
 
 | # | Vad | Klart |
 |---|---|---|
 | 3.1 | `toApiEquipment` + `EquipmentService.list()` + `equipment.routes.js` (`createEquipmentRouter(service)`) + koppling i `app.js` | ✅ |
-| 3.2 | `GET /api/equipment/:id`: `parseId` i routen, `get(id)` i servicen (404), `findById` i repositoryt | ☐ |
-| 3.3 | `validateEquipmentBody` + `POST` (namn → id i servicen, `CURRENT_DATE`, 201 + `Location`) | ☐ |
-| 3.4 | `PUT` + `PATCH` (`partial`, rented-regler, 409) | ☐ |
-| 3.5 | `DELETE` (soft delete, 204, 409 om rented) | ☐ |
+| 3.2 | `GET /api/equipment/:id`: `parseId` i routen, `get(id)` i servicen (404), `findById` i repositoryt | ✅ |
+| 3.3 | `validateEquipmentBody` + `POST` (namn → id i servicen, `CURRENT_DATE`, 201 + `Location`) | ✅ |
+| 3.4 | `PUT` + `PATCH` (`partial`, rented-regler, 409) | ✅ |
+| 3.5 | `DELETE` (soft delete, 204, 409 om rented) | ✅ |
 | 3.6 | Filter (`status`, `category`, `depot`) + `sort` med vitlista | ☐ |
 | 3.7 | Ta bort de gamla utrustningsrutterna (och ev. `dbFailure`) ur `app.js` | ☐ |
 
@@ -46,11 +49,22 @@ app.js:  pool → new EquipmentRepository(pool) → new EquipmentService(repo) �
 - `toApiEquipment(row)`: en rad in, ett API-objekt ut. Översätter namn, `Number()` på priset (`DECIMAL` kommer som text från `mysql2`), status `available` → `available`, allt annat → `unavailable`.
 - CampusTalks hade ingen Router och ingen injection (`store.js` importerade `pool` själv och hade både SQL och regler).
 
-**Att börja med i 3.2 (frågor från 2026-11-28):**
-1. Lärarens `if (!record)` fungerar inte med min `findById`, eftersom den returnerar en **array** och `![]` är `false` (tom array är truthy). Ska `findById` returnera `rows[0] || null`?
-2. `findById` hämtar bara `equipment_id`, men `toApiEquipment` behöver alla fält (namn, kategori, depå, pris, status), annars `undefined`/`NaN`. Behövs samma SELECT + JOIN som i `findAll()`? Går det att skriva den en gång (som `SESSION_COLUMNS` i CampusTalks `store.js`)?
-3. `findById` används redan av den gamla `POST /api/reports` (`rows.length`). Väg A: ändra `findById` och fixa rapportrutten (`if (!row)`). Väg B: ny metod för `GET /:id`. Välj.
-4. Variabelnamn: hellre `row`/`equipmentRow` än lärarens `record`.
+**Så blev 3.2–3.5 (2026-11-29):**
+
+| Rutt | Router | Service | Repository | Svar |
+|---|---|---|---|---|
+| `GET /:id` | `parseId` | `get(id)` | `findById` (samma SELECT + JOIN som `findAll`, returnerar `rows[0] \|\| null`) | 200 / 400 / 404 |
+| `POST /` | `requireJsonBody`, `validateEquipmentBody(body)` | `create(input)` | `create(data)` med `CURRENT_DATE` | 201 + `Location` / 400 / 415 |
+| `PUT /:id` | `parseId`, `requireJsonBody`, `validateEquipmentBody(body)` | `update(id, input)` | `update(id, data)` (utan `purchase_date`) | 200 / 400 / 404 / 409 |
+| `PATCH /:id` | samma, men `{ partial: true }` | `update(id, input)` | samma | 200 / 400 / 404 / 409 |
+| `DELETE /:id` | `parseId` | `retire(id)` | `retire(id)` (soft delete) | 204 / 404 / 409 |
+
+- **Väg A för `findById`:** den returnerar en rad eller `null`, och den gamla rapportrutten använder `if (!row)` + `Number(...)`. Variabelnamnet är `row`.
+- **Validatorn** (`src/validators/equipmentValidator.js`): kontrollerar bara formatet (objekt, okända fält, saknade fält, textlängder från `setup.sql`, `dailyRate` > 0 med högst två decimaler och högst 99999.99, status). `partial: false` = POST/PUT (alla fem fälten), `partial: true` = PATCH (minst ett). Returnerar ett nytt `clean`-objekt.
+- **Namn → id ligger i servicen** (`resolveIds`, används av både `create` och `update`), eftersom bara servicen har tillgång till databasen via repositoryt. Okänt namn → 400 `INVALID_CATEGORY` / `INVALID_DEPOT`.
+- **`update` för både PUT och PATCH:** hämta raden, fyll i det som saknas med `??`, statusreglerna, `resolveIds`, spara, `affectedRows === 0` → 404, returnera `get(id)`.
+- **Statusreglerna** (beslut 1): `toDbStatus` (`unavailable` → `maintenance`). Uthyrd + `available` → 409 `EQUIPMENT_RENTED`. Uthyrd + `unavailable` → `rented` behålls. Ingen status i PATCH → behålls. DELETE på uthyrd → 409. Testat med 409 → 200 → 409 på id 4.
+- **De gamla `app.post`/`app.put`/`app.delete` i `app.js`** nås inte längre (routern är monterad före dem) och fungerar inte heller med de nya repository-metoderna. De tas bort i 3.7.
 
 ---
 
