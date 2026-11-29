@@ -159,8 +159,8 @@ app.post('/api/reports', async (req, res) => {
   }
   try {
     // No FK between MongoDB and MySQL, so the backend checks that the equipment exists.
-    const rows = await equipmentRepository.findById(req.body.equipmentId);
-    if (!rows.length) return res.status(404).json({ error: 'Equipment not found or is retired' });
+     const row = await equipmentRepository.findById(Number(req.body.equipmentId));
+    if (!row) return res.status(404).json({ error: 'Equipment not found or is retired' });
 
     const document = {
       equipmentId: Number(req.body.equipmentId),

@@ -52,10 +52,14 @@ class EquipmentRepository {
 
   async findById(id) {
     const [rows] = await this.pool.execute(
-      `SELECT equipment_id FROM equipment WHERE equipment_id = ? AND status <> 'retired'`,
-      [Number(id)]
+      `SELECT e.equipment_id, e.model_name, CONCAT(d.name, ', ', d.city) AS depot_name_city, e.status, e.daily_price AS current_daily_price, c.name AS category_name
+       FROM equipment AS e
+       JOIN depots AS d ON d.depot_id = e.depot_id
+       JOIN categories AS c ON c.category_id = e.category_id
+       WHERE e.equipment_id = ? AND e.status <> 'retired'`,
+      [id]
     );
-    return rows;
+    return rows[0] || null;
   }
 }
 
