@@ -83,7 +83,7 @@
             "description": "201 Created + Location + created object. Change name if a unique (name,depot) rule would conflict. Copy returned ID into newEquipmentId.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -116,7 +116,7 @@
             "description": "200 OK. PUT requires ALL five editable fields, not id. Run only after POST and setting newEquipmentId.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Lantern Updated\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 199,\n  \"status\": \"available\"\n}",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern Updated\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": 199,\n  \"status\": \"available\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -291,6 +291,63 @@
           }
         },
         {
+          "name": "GET retired equipment -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/equipment/12",
+            "description": "Expected 404. Equipment 12 is retired in seed.sql and must never come back as active inventory."
+          }
+        },
+        {
+          "name": "PATCH rented equipment to available -> 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/4",
+            "description": "Expected 409 EQUIPMENT_RENTED. Equipment 4 is rented in seed.sql; only a booking return can end 'rented'.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH rented equipment dailyRate -> 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/equipment/4",
+            "description": "Expected 200 with the new dailyRate and status 'unavailable'. The status stays 'rented' in the database (run the 409 request again to see it).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyRate\": 460\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "POST equipment missing required field -> 400",
           "request": {
             "method": "POST",
@@ -305,7 +362,7 @@
             "description": "Expected 400. status missing; ensure full-body validation.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Missing Status\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 99\n}",
+              "raw": "{\n  \"name\": \"Missing Status\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": 99\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -329,7 +386,7 @@
             "description": "Expected 400. dailyRate must be > 0.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Negative Rate\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": -5,\n  \"status\": \"available\"\n}",
+              "raw": "{\n  \"name\": \"Negative Rate\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": -5,\n  \"status\": \"available\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -353,7 +410,7 @@
             "description": "Expected 400. Reject unknown keys.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\",\n  \"secretField\": true\n}",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": 179,\n  \"status\": \"available\",\n  \"secretField\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -562,7 +619,7 @@
             "description": "Run only if your backend has a real unique name+depot rule AND the first POST with these values succeeded. Expected 409. Otherwise demonstrate your chosen real conflict instead. Do not hardcode 409.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"Camping\",\n  \"depot\": \"Malmö\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
+              "raw": "{\n  \"name\": \"Postman Demo Lantern\",\n  \"category\": \"2-person tent\",\n  \"depot\": \"NordicRent Centrum, Umeå\",\n  \"dailyRate\": 179,\n  \"status\": \"available\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
