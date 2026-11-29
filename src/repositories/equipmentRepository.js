@@ -22,8 +22,9 @@ class EquipmentRepository {
 
   async create(data) {
     const [result] = await this.pool.execute(
-      'INSERT INTO equipment (category_id, depot_id, model_name, daily_price, purchase_date) VALUES (?, ?, ?, ?, ?)',
-      [Number(data.category_id), Number(data.depot_id), data.model_name.trim(), data.daily_price, data.purchase_date]
+      `INSERT INTO equipment (category_id, depot_id, model_name, daily_price, purchase_date, status)
+       VALUES (?, ?, ?, ?, CURRENT_DATE, ?)`,
+      [data.categoryId, data.depotId, data.name, data.dailyRate, data.status]
     );
     return result.insertId;
   }
@@ -60,6 +61,22 @@ class EquipmentRepository {
       [id]
     );
     return rows[0] || null;
+  }
+
+  async findCategoryIdByName(name) {
+    const [rows] = await this.pool.execute(
+      'SELECT category_id FROM categories WHERE name = ?',
+      [name]
+    );
+    return rows[0] ? rows[0].category_id : null;
+  }
+
+  async findDepotIdByNameCity(nameCity) {
+    const [rows] = await this.pool.execute(
+      `SELECT depot_id FROM depots WHERE CONCAT(name, ', ', city) = ?`,
+      [nameCity]
+    );
+    return rows[0] ? rows[0].depot_id : null;
   }
 }
 
