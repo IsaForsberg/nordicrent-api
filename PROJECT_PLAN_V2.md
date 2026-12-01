@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.6** (filter + sortering), sedan 3.7 (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
+**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.7** (städa `app.js`) (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -24,6 +24,7 @@
 - [x] Ta bort den bortkommenterade gamla GET-rutten i `app.js` (2026-11-29)
 - [x] 3.2–3.5 (2026-11-29): `GET /:id`, `POST`, `PUT`, `PATCH`, `DELETE` genom routern. Alla testade i Postman (02, 05 + egna requests). Committat.
 - [x] Postman-collectionen (2026-11-29): lärarens `"Camping"`/`"Malmö"` bytta mot `"2-person tent"`/`"NordicRent Centrum, Umeå"` i 6 bodies, plus 3 egna requests i 05 (retired id 12 → 404, rented id 4 → 409 / 200). Omimporterad med Replace.
+- [x] 3.6 (2026-12-01): filter (`status`, `category`, `depot`) + `sort` (`name`, `dailyRate`, `-dailyRate`) på `GET /api/equipment`. Testat i Postman: lärarens `?status=available&sort=dailyRate` 200, `?sort=DROP_TABLE` 400, `?status=broken` 400, `unavailable` (id 4, 8, 10, 11), category, depot, category + depot, okänd kategori → `200 []`.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
 ### Steg 3 i delsteg
@@ -35,7 +36,7 @@
 | 3.3 | `validateEquipmentBody` + `POST` (namn → id i servicen, `CURRENT_DATE`, 201 + `Location`) | ✅ |
 | 3.4 | `PUT` + `PATCH` (`partial`, rented-regler, 409) | ✅ |
 | 3.5 | `DELETE` (soft delete, 204, 409 om rented) | ✅ |
-| 3.6 | Filter (`status`, `category`, `depot`) + `sort` med vitlista | ☐ |
+| 3.6 | Filter (`status`, `category`, `depot`) + `sort` med vitlista | ✅ |
 | 3.7 | Ta bort de gamla utrustningsrutterna (och ev. `dbFailure`) ur `app.js` | ☐ |
 
 **Hur lagren hänger ihop (3.1):**
@@ -65,6 +66,22 @@ app.js:  pool → new EquipmentRepository(pool) → new EquipmentService(repo) �
 - **`update` för både PUT och PATCH:** hämta raden, fyll i det som saknas med `??`, statusreglerna, `resolveIds`, spara, `affectedRows === 0` → 404, returnera `get(id)`.
 - **Statusreglerna** (beslut 1): `toDbStatus` (`unavailable` → `maintenance`). Uthyrd + `available` → 409 `EQUIPMENT_RENTED`. Uthyrd + `unavailable` → `rented` behålls. Ingen status i PATCH → behålls. DELETE på uthyrd → 409. Testat med 409 → 200 → 409 på id 4.
 - **De gamla `app.post`/`app.put`/`app.delete` i `app.js`** nås inte längre (routern är monterad före dem) och fungerar inte heller med de nya repository-metoderna. De tas bort i 3.7.
+
+**Så blev 3.6 (2026-12-01):**
+
+| Lager | Fil | Vad |
+|---|---|---|
+| Validator | `equipmentValidator.js` | `validateEquipmentQuery(query)`: `sort` mot `SORT_KEYS`, `status` mot `API_STATUSES`, `category`/`depot` via `validText` (trimmas). Bara skickade parametrar hamnar i `clean`. Exporten är nu `{ validateEquipmentBody, validateEquipmentQuery }`. |
+| Router | `equipment.routes.js` | `service.list(validateEquipmentQuery(req.query))` |
+| Service | `equipmentService.js` | `list(filters)` skickar vidare till `findAll(filters)` |
+| Repository | `equipmentRepository.js` | `findAll(filters = {})`: `where`-lista som alltid börjar med `e.status <> 'retired'`, `params` för `?`, `ORDER BY` från vitlistan `orderBy` (med `default` = stad, pris) |
+
+- **Varför vitlista för `sort`:** `?` fungerar bara för värden, inte för kolumnnamn eller `DESC`. Och att klistra in användarens text i SQL = SQL injection. Användaren väljer bara en nyckel, SQL-texten skriver vi själva.
+- **`status=unavailable`** = `e.status IN ('rented', 'maintenance')`. `toDbStatus` går inte att använda här, den ger bara `maintenance` och då hade uthyrda (id 4) försvunnit.
+- **`depot`** jämförs mot samma `CONCAT(d.name, ', ', d.city)` som i SELECT, så samma text som i svaret fungerar som filter.
+- **Okänd kategori/depå** ger `200 []`, inte 404 eller 400: listan är giltig, bara tom.
+- **`Åsnes` sorteras som `A`**: MySQL:s collation `utf8mb4_0900_ai_ci` är accent-okänslig. Kan nämnas i README.
+- **Felet på vägen:** depot-blocket hade bara `params.push` och saknade `where.push`, så filtret ignorerades (test med category + depot gav även Göteborg).
 
 ---
 

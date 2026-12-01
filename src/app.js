@@ -5,7 +5,7 @@ const pool = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler')
 const EquipmentRepository = require('./repositories/equipmentRepository');
 const { reportsCollection } = require('./config/mongo');
-const { positiveId, validEquipment, validBooking, validReport } = require('./validation');
+const { positiveId, validBooking, validReport } = require('./validation');
 const EquipmentService = require('./services/equipmentService');
 const createEquipmentRouter = require('./routes/equipment.routes');
 
@@ -38,53 +38,6 @@ const equipmentService = new EquipmentService(equipmentRepository);
 app.use('/api/equipment', createEquipmentRouter(equipmentService));
 
 
-// POST /api/equipment: adds a new item → 201 + equipment_id.
-app.post('/api/equipment', async (req, res) => {
-  if (!validEquipment(req.body)) {
-    return res.status(400).json({ error: 'Missing or invalid fields. Required: category_id, depot_id, model_name, daily_price, purchase_date' });
-  }
-  try {
-    const equipmentId = await equipmentRepository.create(req.body);
-    return res.status(201).json({ equipment_id: equipmentId });
-  } catch (error) {
-    console.error('POST /api/equipment failed:', error.message);
-    return dbFailure(error, res);
-  }
-});
-
-// PUT /api/equipment/:id: updates all fields of an item that is not retired.
-app.put('/api/equipment/:id', async (req, res) => {
-  if (!positiveId(req.params.id) || !validEquipment(req.body)) {
-    return res.status(400).json({ error: 'Valid equipment id in the URL and valid fields required: category_id, depot_id, model_name, daily_price, purchase_date' });
-  }
-  try {
-    const affectedRows = await equipmentRepository.update(req.params.id, req.body);
-    if (affectedRows === 0) {
-      return res.status(404).json({ error: 'Equipment not found or is retired' });
-    }
-    return res.json({ updated: true });
-  } catch (error) {
-    console.error('PUT /api/equipment failed:', error.message);
-    return dbFailure(error, res);
-  }
-});
-
-// DELETE /api/equipment/:id: retires the item (soft delete), the row is kept.
-app.delete('/api/equipment/:id', async (req, res) => {
-  if (!positiveId(req.params.id)) {
-    return res.status(400).json({ error: 'Valid equipment ID required' });
-  }
-  try {
-    const affectedRows = await equipmentRepository.retire(req.params.id);
-    if (affectedRows === 0) {
-      return res.status(404).json({ error: 'Equipment not found or is rented or retired' });
-    }
-    return res.status(200).json({ equipment_id: Number(req.params.id), status: 'retired' });
-  } catch (error) {
-    console.error('DELETE /api/equipment failed:', error.message);
-    return dbFailure(error, res);
-  }
-});
 
 
 // POST /api/bookings: booking + booking lines in one transaction (all or nothing).
