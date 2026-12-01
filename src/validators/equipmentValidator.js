@@ -4,6 +4,7 @@ const ApiError = require('../utils/ApiError');
 
 const EDITABLE_FIELDS = ['name', 'category', 'depot', 'dailyRate', 'status'];
 const API_STATUSES = ['available', 'unavailable'];
+const SORT_KEYS = ['name', 'dailyRate', '-dailyRate'];
 
 // Limits from setup.sql, so MySQL never has to reject the value.
 const MAX_NAME = 80;      // equipment.model_name VARCHAR(80)
@@ -75,4 +76,31 @@ function validateEquipmentBody(body, { partial = false } = {}) {
   return clean;
 }
 
-module.exports = validateEquipmentBody;
+ function validateEquipmentQuery(query) {
+  const clean = {};
+    if (query.sort !== undefined) {
+  if (!SORT_KEYS.includes(query.sort)) {
+    throw invalid(`sort must be one of: ${SORT_KEYS.join(', ')}`);
+  }
+  clean.sort = query.sort;
+}
+
+if (query.status !== undefined) {
+    if (!API_STATUSES.includes(query.status)) {
+      throw invalid(`status must be one of: ${API_STATUSES.join(', ')}`);
+    }
+    clean.status = query.status;
+  }
+
+  if (query.category !== undefined) clean.category = validText(query.category, 'category', MAX_CATEGORY);
+  
+
+  if (query.depot !== undefined) clean.depot = validText(query.depot, 'depot', MAX_DEPOT);
+  
+
+  return clean;
+}
+
+
+
+module.exports = { validateEquipmentBody, validateEquipmentQuery };

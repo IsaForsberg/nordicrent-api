@@ -4,12 +4,13 @@ const express = require('express');
 const parseId = require('../utils/parseId');
 const asyncRoute = require('../middleware/asyncRoute');
 const requireJsonBody = require('../utils/requireJsonBody');
-const validateEquipmentBody = require('../validators/equipmentValidator');
+const { validateEquipmentBody, validateEquipmentQuery } = require('../validators/equipmentValidator');
 
 function createEquipmentRouter(service) {
     const router = express.Router();
     router.get('/', asyncRoute(async (req, res) => { 
-        const equipment = await service.list();
+        const filters = validateEquipmentQuery(req.query);
+        const equipment = await service.list(filters);
         res.status(200).json(equipment);
      }));
 

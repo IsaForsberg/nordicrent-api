@@ -11,8 +11,8 @@ class EquipmentService {
     this.repository = repository; 
     }
 
-    async list() {
-     const rows = await this.repository.findAll();
+    async list(filters) {
+     const rows = await this.repository.findAll(filters);
      return rows.map(toApiEquipment);
     }
 
