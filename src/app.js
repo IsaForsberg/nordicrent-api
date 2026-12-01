@@ -8,6 +8,8 @@ const { reportsCollection } = require('./config/mongo');
 const { positiveId, validBooking, validReport } = require('./validation');
 const EquipmentService = require('./services/equipmentService');
 const createEquipmentRouter = require('./routes/equipment.routes');
+const LookupRepository = require('./repositories/lookupRepository')
+const { createCategoryRouter, createDepotRouter } = require('./routes/lookup.routes')
 
 function createApp() {
   const app = express();
@@ -37,7 +39,9 @@ const equipmentRepository = new EquipmentRepository(pool);
 const equipmentService = new EquipmentService(equipmentRepository);  
 app.use('/api/equipment', createEquipmentRouter(equipmentService));
 
-
+const lookupRepository = new LookupRepository(pool);
+app.use('/api/categories', createCategoryRouter(lookupRepository));
+app.use('/api/depots', createDepotRouter(lookupRepository));
 
 
 // POST /api/bookings: booking + booking lines in one transaction (all or nothing).
