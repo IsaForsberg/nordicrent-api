@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 3** (utrustning, rutt 2–7) (se [Roadmap](#roadmap)). **Nästa gång: 3.7** (städa `app.js`) (se [Steg 3 i delsteg](#steg-3-i-delsteg)).
+**Nu: steg 5** (bokningar, rutt 10–13) (se [Roadmap](#roadmap)). Steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -25,6 +25,9 @@
 - [x] 3.2–3.5 (2026-11-29): `GET /:id`, `POST`, `PUT`, `PATCH`, `DELETE` genom routern. Alla testade i Postman (02, 05 + egna requests). Committat.
 - [x] Postman-collectionen (2026-11-29): lärarens `"Camping"`/`"Malmö"` bytta mot `"2-person tent"`/`"NordicRent Centrum, Umeå"` i 6 bodies, plus 3 egna requests i 05 (retired id 12 → 404, rented id 4 → 409 / 200). Omimporterad med Replace.
 - [x] 3.6 (2026-12-01): filter (`status`, `category`, `depot`) + `sort` (`name`, `dailyRate`, `-dailyRate`) på `GET /api/equipment`. Testat i Postman: lärarens `?status=available&sort=dailyRate` 200, `?sort=DROP_TABLE` 400, `?status=broken` 400, `unavailable` (id 4, 8, 10, 11), category, depot, category + depot, okänd kategori → `200 []`.
+- [x] 3.7 (2026-12-01): gamla `app.post`/`app.put`/`app.delete` för `/api/equipment` och `validEquipment`-importen borttagna ur `app.js`. `dbFailure` ligger kvar, den används av `POST /api/bookings` tills steg 5. Testat: GET-rutterna 200, POST create equipment 201, okänd rutt 404.
+- [x] Steg 4 (2026-12-01): `GET /api/categories` + `GET /api/depots` via `LookupRepository` och `lookup.routes.js`, ingen service (se [Struktur och OOP](#struktur-och-oop-route--service--repository)). Testat i Postman (01): 200, 9 kategorier, 3 depåer, health 200.
+- [ ] Lärarens `03 POST booking` och `04 POST report` ger **400** tills steg 5–6: de skickar v2-format (`customerId`, `items`, `checklist` som array) men de gamla rutterna validerar med v1-`validation.js` (`customer_id`, `equipment_ids`, `checklist` som objekt). Väntat, inget fel.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
 ### Steg 3 i delsteg
@@ -37,7 +40,7 @@
 | 3.4 | `PUT` + `PATCH` (`partial`, rented-regler, 409) | ✅ |
 | 3.5 | `DELETE` (soft delete, 204, 409 om rented) | ✅ |
 | 3.6 | Filter (`status`, `category`, `depot`) + `sort` med vitlista | ✅ |
-| 3.7 | Ta bort de gamla utrustningsrutterna (och ev. `dbFailure`) ur `app.js` | ☐ |
+| 3.7 | Ta bort de gamla utrustningsrutterna ur `app.js` (`dbFailure` kvar till steg 5) | ✅ |
 
 **Hur lagren hänger ihop (3.1):**
 ```
@@ -114,8 +117,8 @@ _Underlag till `STARTING_POINT.md`._
 | 0 | Förberedelse | Tagga v1 (`v1-mysql`), port 3000 (`.env`, `.env.example`, fallback), `"start"`-script och rätt `main` i `package.json` | ✅ |
 | 1 | Hjälpfunktioner | `ApiError`, `parseId`, `requireJsonBody`, `asyncRoute`, `errorHandler` (404-fallback, 400 trasig JSON, 413, 500) i `src/utils/` och `src/middleware/`. Mönster: `~/api-kurs/2026-11-23/src/http.js` | ✅ |
 | 2 | Dela upp `server.js` | `app.js` (`createApp`, `express.json({limit:'16kb'})`, felhanterare sist) + `server.js` (start, databaskoll). Gamla rutter ska fortfarande fungera efteråt | ✅ |
-| 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ☐ |
-| 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ☐ |
+| 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ✅ |
+| 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ✅ |
 | 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ☐ |
 | 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id` | ☐ |
 | 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network | ☐ |
@@ -138,8 +141,8 @@ _Underlag till `STARTING_POINT.md`._
 | 5 | PUT | `/api/equipment/:id` | Ja | Ska ses över |
 | 6 | PATCH | `/api/equipment/:id` | Nej | Ny |
 | 7 | DELETE | `/api/equipment/:id` | Ja (soft delete, svarar 200) | Ska ses över |
-| 8 | GET | `/api/categories` | Nej | Ny |
-| 9 | GET | `/api/depots` | Nej | Ny |
+| 8 | GET | `/api/categories` | Nej | ✅ Klar (steg 4) |
+| 9 | GET | `/api/depots` | Nej | ✅ Klar (steg 4) |
 | 10 | GET | `/api/bookings` | Nej | Ny |
 | 11 | GET | `/api/bookings/:id` | Nej | Ny |
 | 12 | POST | `/api/bookings` | Ja (transaktion) | Ska ses över |
@@ -150,6 +153,19 @@ _Underlag till `STARTING_POINT.md`._
 ---
 
 ## Struktur och OOP (Route → Service → Repository)
+
+**Kategorier och depåer: ingen service (val A, 2026-12-01)**
+
+| Fil | Vad |
+|---|---|
+| `src/repositories/lookupRepository.js` | Klassen `LookupRepository`, `constructor(pool)`. `findCategories()`: `SELECT category_id AS id, name … ORDER BY id`. `findDepots()`: `SELECT depot_id AS id, CONCAT(name, ', ', city) AS name … ORDER BY id`. |
+| `src/routes/lookup.routes.js` | `createCategoryRouter(lookup)` + `createDepotRouter(lookup)`, bara `GET /`. Exporteras som `{ createCategoryRouter, createDepotRouter }`. |
+| `src/app.js` | `const lookupRepository = new LookupRepository(pool);` och samma objekt till båda routrarna. |
+
+- **Varför ingen `LookupService`:** servicen är till för affärsregler (uppgiften rad 113). Kategorier och depåer är bara läsning utan regler, så en service hade bara skickat vidare anropet. Uppgiften säger "gör det bara när ansvaren blir tydligare" (rad 108) och "fler klasser … ger inte automatiskt VG" (rad 192). Motiveringen står i README under *Object-oriented design* och ska kunna sägas muntligt.
+- **Mappningen görs i SQL med `AS`**, som uppgiften säger ("mappar du den i repository", rad 70). Ingen `toApi…`-funktion behövs.
+- **Depånamnet = `"NordicRent Centrum, Umeå"`**, samma text som i utrustningslistan och i `?depot=`-filtret, så klienten kan ta ett namn härifrån och filtrera direkt.
+- **Fel på vägen:** `d.name` utan alias `d` (`ER_BAD_FIELD_ERROR`), glömt `return router;`, och `app.use('/api/categories'), createCategoryRouter();` (fel parentes + inget argument). Klass (`LookupRepository`) vs objekt (`lookupRepository`): routern ska ha objektet.
 
 ---
 

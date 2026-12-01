@@ -22,19 +22,104 @@ The backend consists of:
 
 ## Installation
 
-Requires Node.js, a running MySQL server (port 3306) and a running MongoDB server (port 27017).
+The project runs on **Windows, macOS and Linux**. The commands below are written for a bash/zsh terminal (macOS, Linux, Git Bash or WSL on Windows). Where Windows PowerShell needs a different command, it is shown separately.
 
-1. Clone the repository and install the packages:
-   ```bash
-   git clone https://github.com/IsaForsberg/nordicrent-api.git
-   cd nordicrent-api
-   npm install
-   ```
-2. Create `.env` from the example file:
-   ```bash
-   cp .env.example .env
-   ```
-3. Create the database, the application user and the sample data, see [Setting up and resetting the database](#setting-up-and-resetting-the-database).
+### 1. Prerequisites
+
+| Program | Version | Check with |
+|---|---|---|
+| **Git** | any recent | `git --version` |
+| **Node.js** (includes npm) | 20 LTS or newer | `node -v` |
+| **MySQL Server** | 8.4 or newer (developed on 9.7) | `mysql --version` |
+| **MongoDB Community Server** | developed on 9.0 | `mongod --version` |
+
+MySQL must listen on port **3306** and MongoDB on port **27017** (the default ports). Choose **one** of the options below to install them.
+
+#### Option A: install directly on the computer
+
+**Windows** (with `winget` in PowerShell, or download the installers from nodejs.org, dev.mysql.com and mongodb.com):
+
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Oracle.MySQL
+winget install MongoDB.Server
+```
+
+- Choose a root password in the MySQL installer and let both MySQL and MongoDB run as Windows services (the default), so they start automatically.
+- If `mysql` is not found in the terminal, add MySQL's `bin` folder to `PATH` (e.g. `C:\Program Files\MySQL\MySQL Server 9.x\bin`), or run the SQL files from MySQL Workbench / a database client instead.
+- Open a new terminal after the installation so the new `PATH` is used.
+
+**macOS** (with [Homebrew](https://brew.sh)):
+
+```bash
+brew install git node mysql
+brew tap mongodb/brew
+brew install mongodb-community
+brew services start mysql
+brew services start mongodb-community
+mysql_secure_installation   # set a root password
+```
+
+**Linux** (Ubuntu/Debian):
+
+```bash
+sudo apt update
+sudo apt install git nodejs npm mysql-server
+sudo systemctl enable --now mysql
+```
+
+- If the distribution's Node.js is older than version 20, install Node.js from [nodejs.org](https://nodejs.org) or with [nvm](https://github.com/nvm-sh/nvm) instead.
+- MongoDB is not in the default Ubuntu/Debian repositories. Follow the official guide at [mongodb.com/docs/manual/administration/install-on-linux](https://www.mongodb.com/docs/manual/administration/install-on-linux/), then start it with `sudo systemctl enable --now mongod`.
+- On other distributions (Fedora, Arch …) use the distribution's package manager for Git and Node.js, and Option B below for the databases.
+- On Ubuntu/Debian, root logs in to MySQL with `sudo mysql` instead of `mysql -u root -p`.
+
+#### Option B: run the databases in containers (same on all systems)
+
+With [Docker Desktop](https://www.docker.com/products/docker-desktop/) or [Podman](https://podman.io) installed, MySQL and MongoDB can be started the same way on Windows, macOS and Linux. Git and Node.js are still installed as in Option A. Replace `docker` with `podman` if you use Podman.
+
+```bash
+docker run -d --name mysql -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=choose-a-root-password mysql:9
+docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo
+```
+
+`-p 127.0.0.1:…` means the databases can only be reached from your own computer. After a restart of the computer, start the containers again with `docker start mysql mongo`.
+
+### 2. Get the code and install the packages
+
+Same on all systems:
+
+```bash
+git clone https://github.com/IsaForsberg/nordicrent-api.git
+cd nordicrent-api
+npm install
+```
+
+### 3. Create `.env`
+
+```bash
+# macOS / Linux / Git Bash
+cp .env.example .env
+```
+
+```powershell
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+The values in `.env.example` work as they are with the local setup. See [Environment variables](#environment-variables).
+
+### 4. Create the database
+
+Create the database, the application user and the sample data, see [Setting up and resetting the database](#setting-up-and-resetting-the-database).
+
+### 5. Start the API
+
+```bash
+npm start
+```
+
+See [Starting and stopping](#starting-and-stopping).
 
 ## Database settings
 
@@ -65,20 +150,22 @@ Copy `.env.example` to `.env`. `.env` is in `.gitignore` and is never committed.
 | `DB_PASSWORD` | `12345` | local development password, see [Database settings](#database-settings) |
 | `MONGO_URI` | `mongodb://127.0.0.1:27017` | MongoDB server |
 | `MONGO_DB` | `nordicrent_docs` | MongoDB database for condition reports |
-| `PORT` | `3007` | port the API listens on |
+| `PORT` | `3000` | port the API listens on |
 
 ## Starting and stopping
 
 MySQL and MongoDB must be running before the API starts.
 
 ```bash
-node src/server.js
+npm start
 ```
+
+(`npm start` runs `node src/server.js` and works the same on Windows, macOS and Linux.)
 
 On start the API first checks both databases (`SELECT 1` against MySQL, then connects to MongoDB). If one of them is not reachable, the API does not start and shows the error in the terminal, instead of running with only one database. When it is running it prints:
 
 ```
-NordicRent API is running at http://localhost:3007/api/health
+NordicRent API is running at http://localhost:3000/api/health
 ```
 
 Stop the API with **Ctrl+C** in the terminal.
@@ -90,16 +177,35 @@ Run both files **as root** (or another admin user), in this order:
 1. `database/setup.sql`: drops and recreates the database `nordicrent_api`, creates all tables and constraints, and creates the application user with its privileges.
 2. `database/seed.sql`: inserts the sample data (3 depots, 9 categories, 8 customers, 22 equipment items, 16 bookings, 22 booking lines).
 
-For example from the terminal:
+For example from the terminal, in the project folder:
 
 ```bash
+# macOS / Linux / Git Bash (MySQL installed directly)
 mysql -u root -p < database/setup.sql
 mysql -u root -p < database/seed.sql
 ```
 
-(or open the files in a database client and run them there).
+```powershell
+# Windows PowerShell (PowerShell does not support "<", so the file is piped in)
+Get-Content database\setup.sql | mysql -u root -p
+Get-Content database\seed.sql | mysql -u root -p
+```
 
-**Resetting:** run the same two files again. `setup.sql` starts with `DROP DATABASE IF EXISTS`, so `setup.sql` → `seed.sql` always gives the same starting point, with the same IDs. Run this before testing, since the tests in `DATABASE_TESTS.md` and the transactions in `queries.sql` add rows. The MongoDB collection is not reset by these files.
+```bash
+# MySQL in a container (Option B), bash
+docker exec -i mysql mysql -u root -pchoose-a-root-password < database/setup.sql
+docker exec -i mysql mysql -u root -pchoose-a-root-password < database/seed.sql
+```
+
+```powershell
+# MySQL in a container (Option B), Windows PowerShell
+Get-Content database\setup.sql | docker exec -i mysql mysql -u root -pchoose-a-root-password
+Get-Content database\seed.sql | docker exec -i mysql mysql -u root -pchoose-a-root-password
+```
+
+(or open the files in a database client, e.g. MySQL Workbench or the Database Client extension in VS Code, connect as root to `127.0.0.1:3306` and run them there).
+
+**Resetting:** run the same two files again. `setup.sql` starts with `DROP DATABASE IF EXISTS`, so `setup.sql` → `seed.sql` always gives the same starting point, with the same IDs. Run this before testing, since the tests in `DATABASE_TESTS.md`, `DATABASE_TESTS_V2.md` and the transactions in `queries.sql` add rows. The MongoDB collection is not reset by these files.
 
 The sample data in `database/seed.sql` was generated with the help of an AI tool. I designed the structure of the data myself and gave clear instructions about what it should contain: how many depots, categories, equipment items and customers, how the bookings should be spread across the customers (one customer with four bookings, one with three, several with two, some with one) and which bookings should be finished, ongoing or planned. I then went through the data, ran it against the database and verified that it matches what I asked for.
 
@@ -129,7 +235,7 @@ The examples assume the sample data from `database/seed.sql`. Add `-i` to see th
 Tested on Linux (Fedora-based) with bash. The curl examples use single quotes around JSON; in Windows PowerShell, use `curl.exe` and different quoting.
 
 ```bash
-BASE=http://localhost:3007
+BASE=http://localhost:3000
 
 # Health check
 curl $BASE/api/health
@@ -332,6 +438,19 @@ if (affectedRows === 0) return res.status(404).json({ ... });
 
 **Why:** the class only talks to the database (SQL, parameters, return values). The route only handles HTTP (validation, status codes, JSON). The routes stay short, the SQL is in one place, and the pool is passed in through the constructor so the whole app shares one pool.
 
+### Categories and depots: no service layer
+
+`GET /api/categories` and `GET /api/depots` go from the router straight to `LookupRepository` (`src/repositories/lookupRepository.js`), without a service in between:
+
+```js
+// src/app.js
+const lookupRepository = new LookupRepository(pool);
+app.use('/api/categories', createCategoryRouter(lookupRepository));
+app.use('/api/depots', createDepotRouter(lookupRepository));
+```
+
+**Why:** the service layer is where the business rules live. Equipment has rules (status mapping, category and depot names → ids, conflicts for rented items), so it goes route → `EquipmentService` → `EquipmentRepository`. Categories and depots are read-only lists without any rules, so a `LookupService` would only pass the call on. The repository maps the columns to the API format directly in SQL (`category_id AS id`), and a depot's `name` is `"<depot name>, <city>"`, the same text that the equipment list returns and that `?depot=` accepts.
+
 ## Security
 
 - **Application user instead of root:** the API connects as `nordicrent_app_user`, which only has the privileges the routes need (see [Database settings](#database-settings)). It has no `DELETE`, `DROP` or `GRANT`, so even a bug in the code cannot delete data or change the schema.
@@ -342,4 +461,5 @@ if (affectedRows === 0) return res.status(404).json({ ... });
 
 ## Database tests
 
-See [`DATABASE_TESTS.md`](DATABASE_TESTS.md).
+- v1 (MySQL course): [`DATABASE_TESTS.md`](DATABASE_TESTS.md)
+- API v2: [`DATABASE_TESTS_V2.md`](DATABASE_TESTS_V2.md)
