@@ -10,13 +10,13 @@
 
 ## Kvar att göra
 
-**Nu: steg 5** (bokningar, rutt 10–13) (se [Roadmap](#roadmap)). Steg 3 och 4 klara 2026-12-01.
+**Nu: steg 6** (rapporter, rutt 14–15) (se [Roadmap](#roadmap)). Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
 - [x] `package.json`: `"start": "node src/server.js"`, `main` → `src/server.js`
 - [x] Steg 1: hjälpfunktionerna (ApiError, parseId, requireJsonBody, asyncRoute, notFound + errorHandler med MySQL-grenar), testade 2026-11-27
-- [x] GRANTs i `setup.sql`: `UPDATE` på `bookings`, `SELECT (customer_id)` på `customers` (beslut 6)
+- [x] GRANTs i `setup.sql`: `UPDATE` på `bookings`, `SELECT (customer_id)` på `customers` (beslut 6), utökat till `SELECT (customer_id, deleted_at)` 2026-12-04
 - [x] Steg 2: `src/app.js` (`createApp`, `express.json({ limit: '16kb' })`, `notFound` + `errorHandler` sist) och `src/server.js` (bara start + databaskoll). Testat 2026-11-27: gamla GET-rutter 200, okänd rutt 404, trasig JSON 400, 20 kB body 413
 - [x] Postman (2026-11-28): lärarens collection + environment kopierade till `postman/` och importerade, `NordicRent Local` aktiv, `missingId` = `999999` (se nedan). GET health → 200.
 - [x] Seed (2026-11-28): 9 kategorier, 10 nya exemplar (13–22). Motivering till "ingen quantity" i README, modell/exemplar-idén under [Förbättringsförslag](#förbättringsförslag-efter-v2).
@@ -27,7 +27,10 @@
 - [x] 3.6 (2026-12-01): filter (`status`, `category`, `depot`) + `sort` (`name`, `dailyRate`, `-dailyRate`) på `GET /api/equipment`. Testat i Postman: lärarens `?status=available&sort=dailyRate` 200, `?sort=DROP_TABLE` 400, `?status=broken` 400, `unavailable` (id 4, 8, 10, 11), category, depot, category + depot, okänd kategori → `200 []`.
 - [x] 3.7 (2026-12-01): gamla `app.post`/`app.put`/`app.delete` för `/api/equipment` och `validEquipment`-importen borttagna ur `app.js`. `dbFailure` ligger kvar, den används av `POST /api/bookings` tills steg 5. Testat: GET-rutterna 200, POST create equipment 201, okänd rutt 404.
 - [x] Steg 4 (2026-12-01): `GET /api/categories` + `GET /api/depots` via `LookupRepository` och `lookup.routes.js`, ingen service (se [Struktur och OOP](#struktur-och-oop-route--service--repository)). Testat i Postman (01): 200, 9 kategorier, 3 depåer, health 200.
-- [ ] Lärarens `03 POST booking` och `04 POST report` ger **400** tills steg 5–6: de skickar v2-format (`customerId`, `items`, `checklist` som array) men de gamla rutterna validerar med v1-`validation.js` (`customer_id`, `equipment_ids`, `checklist` som objekt). Väntat, inget fel.
+- [x] Steg 5 (2026-12-04): alla fyra bokningsrutterna genom router → service → repository, se [Steg 5 i delsteg](#steg-5-i-delsteg). Testat med curl och Postman (03, 06). DB2-01, DB2-02 och DB2-03 körda och ifyllda i `DATABASE_TESTS_V2.md`.
+- [ ] Lärarens `04 POST report` ger **400** tills steg 6: den skickar v2-format (`checklist` som array), men den gamla rutten validerar med v1-`validReport` (`checklist` som objekt). Väntat, inget fel. (`03 POST booking` fungerar sedan 5.3.)
+- [ ] DB2-04 (samtidiga bokningar, `FOR UPDATE`): körs i två terminalfönster samtidigt, inte gjort än.
+- [ ] README: skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
 ### Steg 3 i delsteg
@@ -86,6 +89,36 @@ app.js:  pool → new EquipmentRepository(pool) → new EquipmentService(repo) �
 - **`Åsnes` sorteras som `A`**: MySQL:s collation `utf8mb4_0900_ai_ci` är accent-okänslig. Kan nämnas i README.
 - **Felet på vägen:** depot-blocket hade bara `params.push` och saknade `where.push`, så filtret ignorerades (test med category + depot gav även Göteborg).
 
+### Steg 5 i delsteg
+
+| # | Vad | Klart |
+|---|---|---|
+| 5.1 | `GET /api/bookings` + `GET /:id`: `BookingRepository` (`findAll`, `findById`), `toApiBooking`, `BookingService` (`list`, `get` med 404), `booking.routes.js`, koppling i `app.js` | ✅ |
+| 5.2 | `validateBookingBody` i `src/validators/bookingValidator.js` (riktigt datum, items-regler, inga dubbletter) | ✅ |
+| 5.3 | `POST /api/bookings` som transaktion i `BookingRepository.create`, 201 + `Location` | ✅ |
+| 5.4 | `PATCH /api/bookings/:id/status` (beslut 8), artiklarnas status i samma transaktion | ✅ |
+| 5.5 | Gamla `app.post('/api/bookings')`, `dbFailure`, `validEquipment`, `validBooking` och `validDate` borttagna | ✅ |
+
+**Så blev steg 5 (2026-12-04):**
+
+| Rutt | Router | Service | Repository | Svar |
+|---|---|---|---|---|
+| `GET /` | – | `list()` | `findAll()` | 200 |
+| `GET /:id` | `parseId` | `get(id)` | `findById(id)` → `{ booking, lines }` eller `null` | 200 / 400 / 404 |
+| `POST /` | `requireJsonBody`, `validateBookingBody` | `create(input)` → `get(newId)` | `create(...)`: transaktion | 201 + `Location` / 400 / 409 / 415 |
+| `PATCH /:id/status` | `parseId`, `requireJsonBody`, `validateBookingStatusBody` | `changeStatus(id, status)` med `ALLOWED_FROM` | `changeStatus(...)`: transaktion | 200 / 400 / 404 / 409 / 415 |
+
+- **Två SELECT i stället för JOIN** i `findById`/`findAll`: först bokningen, sedan raderna. En JOIN hade gett en rad per artikel med bokningen upprepad. `findAll` parar ihop dem i JS med `filter` på `booking_id`. Båda returnerar `{ booking, lines }`, så `toApiBooking` fungerar för båda.
+- **`DATE_FORMAT(..., '%Y-%m-%d')`** i SQL: `mysql2` gör annars om `DATE` till ett JS-`Date`, som kan förskjutas ett dygn av tidszonen.
+- **`toApiBooking`:** `snake_case` → `camelCase`, `quantity: 1` som konstant (beslut 4). Bokningens fyra statusar är samma i databasen och i API:et, så ingen mappning.
+- **`validateBookingBody`** returnerar `{ customerId, startDate, endDate, equipmentIds }`. `Number.isInteger` (så `"3"` som text → 400, strängare än v1:s `positiveId`). **`validDate` fixad:** `new Date('2026-02-31T00:00:00Z')` rullar över till 3 mars, och `toISOString().slice(0, 10)` blir då inte samma text → 400. Felmeddelanden med index, t.ex. `items[1].equipmentId`.
+- **`create` i repositoryt**, i ordning: (1) kunden finns och är inte anonymiserad → annars 400 `INVALID_CUSTOMER`, (2) `SELECT … FOR UPDATE` på artiklarna (låser dem mot samtidiga bokningar), saknas/retired → 400 `INVALID_EQUIPMENT`, maintenance → 409 `EQUIPMENT_UNAVAILABLE`, (3) överlappskollen från v1 för alla artiklar med `IN` → 409 `BOOKING_CONFLICT`, (4) INSERT bokning, (5) INSERT rader med prissnapshot. `catch` → `rollback()` + `throw`, `finally` → `release()`.
+- **`ApiError` kastas i repositoryt** (inte `res`): konfliktkollen måste ligga inne i transaktionen, annars kan någon hinna boka emellan. Alla fel, våra egna och MySQL:s, hamnar i samma `catch` → en enda `rollback()` (i v1 fanns tre).
+- **`${marks}`** = `'?, ?, ?'`, ett frågetecken per artikel. Bara frågetecken klistras in i SQL-texten, värdena går som parametrar.
+- **`changeStatus`:** `ALLOWED_FROM` (regeln) ligger i servicen, men kollen görs i repositoryt på en låst rad (`SELECT status … FOR UPDATE`), så två PATCH samtidigt inte båda går igenom. `active`: artiklarna låses med `FOR UPDATE OF e`, alla måste vara `available` → `rented`. `returned`: `rented` → `available` (`WHERE status = 'rented'`, så en artikel som satts i maintenance under tiden inte ändras).
+- **Testat:** POST 201, dubbelbokning 409, buffertdag 409/201, maintenance 409, okänd kund/artikel 400, anonymiserad kund 400, `text/plain` 415, rollback (artikel 3 + 5 där 5 krockar → 19 bokningar före och efter). PATCH: se DB2-03.
+- **Fel på vägen:** glömt `module.exports` i `booking.routes.js`; `findAll`/`list`/`router.get('/')` inte sparade (404 `NOT_FOUND` = rutten saknas, inte bokningen); servern inte omstartad efter ändring (kund 8 fick 201); importen dubblerad (`Identifier has already been declared`) och exporten av `validateBookingStatusBody` saknades; `FOR UPDATE` i JOIN gav `ERROR 1142` för `booking_lines` → `FOR UPDATE OF e` (se DB2-03).
+
 ---
 
 ## Utgångsläge (från v1)
@@ -102,9 +135,9 @@ _Underlag till `STARTING_POINT.md`._
 | 2 | `purchase_date` är `NOT NULL` men finns inte i kontraktet | POST: dagens datum (`CURRENT_DATE` i INSERT). PUT/PATCH ändrar det aldrig. Visas inte i API:et. | En artikel som läggs in i systemet köps in ungefär då. Kontraktet har bara fem redigerbara fält, så klienten kan inte skicka det. |
 | 3 | Kategori och depå skickas som namn: vad händer om namnet inte finns? | Validatorn kollar formatet. Servicen frågar repositoryt om namnet finns, annars `400` (t.ex. `INVALID_CATEGORY` / `INVALID_DEPOT`). **Depå i API:et (2026-11-28):** `"NordicRent Centrum, Umeå"` = `CONCAT(d.name, ', ', d.city) AS depot_name_city`. Uppslagningen i 3.3 måste använda samma ordning (`WHERE CONCAT(name, ', ', city) = ?`). | 400 = klienten skickade felaktig data i body. 404 gäller resursen i URL:en. Samma mönster som `INVALID_ROOM` i CampusTalks. Bara staden räcker inte: en stad kan ha flera depåer. Kombinationen namn + stad är `UNIQUE` (`uq_depot_location`). |
 | 3b | `missingId` i Postman | `999999` i stället för lärarens `4294967295`. | Min `parseId` har gränsen 2147483647 (signed `INT`, som id-kolumnerna i `setup.sql`), så 4294967295 ger `400 INVALID_ID`, inte 404. Läraren skriver att `missingId` ska anpassas så att det saknas i den egna databasen. 4294967295 → 400 testas som eget gränsfall i `MANUAL_CHECKS.md`. |
-| 4 | `quantity` i bokningsrader | `quantity` måste vara `1`, annars `400`. | Varje rad i `equipment` är ett fysiskt exemplar med unikt id (t.ex. två Prijon Kodiak = id 1 och 3). Fler exemplar = fler items. `UNIQUE (booking_id, equipment_id)` stoppar samma exemplar två gånger. |
-| 5 | Datum: får `startDate` vara samma dag som `endDate`? | Behåller regeln från v1: `endDate` måste vara efter `startDate` (minst ett dygn). | Hyra per dygn, `daily_price` och `DATE`-kolumner. Uppgiften säger: återanvänd dina verkliga bokningsregler. |
-| 6 | GRANTs för de nya rutterna | **Räcker redan:** `categories`/`depots` SELECT (rutt 8–9), `bookings`/`booking_lines` SELECT (rutt 10–11). **Nytt:** `UPDATE` på `bookings` (rutt 13). **`customers`:** `GRANT SELECT (customer_id)`, bara kolumnen, så API:et kan kolla att kunden finns men aldrig läsa personuppgifter. DELETE behövs fortfarande inte (soft delete = UPDATE). | Minsta möjliga rättigheter: bara det rutterna faktiskt gör. Kolumn-grant skyddar personuppgifterna i `customers` (samma tanke som i v1, där app-användaren inte fick något där). |
+| 4 | `quantity` i bokningsrader | `quantity` måste vara `1`, annars `400`. **Avviker från lärarens text** ("positive quantities") → skrivs i README som eget krav. | Varje rad i `equipment` är ett fysiskt exemplar med unikt id (t.ex. två Prijon Kodiak = id 1 och 3). Fler exemplar = fler items. `UNIQUE (booking_id, equipment_id)` stoppar samma exemplar två gånger. |
+| 5 | Datum: får `startDate` vara samma dag som `endDate`? | Behåller regeln från v1: `endDate` måste vara efter `startDate` (minst ett dygn). **Avviker från lärarens hjälpfil** (`03_HJALPFUNKTIONER`: "start före eller samma dag som slut"). Läraren skriver "Dokumentera vilka extra krav du väljer" → skrivs i README. | Hyra per dygn, `daily_price` och `DATE`-kolumner. Uppgiften säger: återanvänd dina verkliga bokningsregler. |
+| 6 | GRANTs för de nya rutterna | **Räcker redan:** `categories`/`depots` SELECT (rutt 8–9), `bookings`/`booking_lines` SELECT (rutt 10–11). **Nytt:** `UPDATE` på `bookings` (rutt 13). **`customers`:** `GRANT SELECT (customer_id, deleted_at)`, bara de två kolumnerna, så API:et kan kolla att kunden finns och inte är anonymiserad men aldrig läsa personuppgifter. **Ändrat 2026-12-04:** först bara `customer_id`, men då kunde den anonymiserade kunden 8 få en ny bokning (201). Nu `WHERE customer_id = ? AND deleted_at IS NULL` → 400. `deleted_at` är ingen personuppgift, bara en tidsstämpel (DB2-02). DELETE behövs fortfarande inte (soft delete = UPDATE). | Minsta möjliga rättigheter: bara det rutterna faktiskt gör. Kolumn-grant skyddar personuppgifterna i `customers` (samma tanke som i v1, där app-användaren inte fick något där). |
 | 7 | Port: 3007 → 3000 | `3000`. Ändras i `.env`, `.env.example` och fallbacken i serverfilen. | Postman-filerna och uppgiftens exempel använder 3000, så läraren kan köra direkt. Kontrollerat 2026-11-27: inget annat lyssnar på 3000. CampusTalks ligger på 3100 via sin `.env`. |
 | 8 | Tillåtna statusbyten för bokningar (`PATCH /api/bookings/:id/status`) | Bara tre byten: `confirmed` → `active` (kunden hämtar ut), `confirmed` → `cancelled` (avbokning), `active` → `returned` (återlämning). Allt annat → `409`. Okänt statusvärde (t.ex. `"banana"`) → `400`. Artikeln ändras i **samma transaktion**: `active` → bokningens artiklar blir `rented`, `returned` → `available`. | Följer verkligheten: man kan inte lämna tillbaka något som aldrig hämtats ut. `returned` och `cancelled` är slutlägen. Om en avbokad bokning kunde bli aktiv igen skulle överlappskollen (`IN ('confirmed','active')`) ha missat den under tiden → risk för dubbelbokning. 409 = förfrågan krockar med bokningens nuvarande läge. |
 
@@ -119,7 +152,7 @@ _Underlag till `STARTING_POINT.md`._
 | 2 | Dela upp `server.js` | `app.js` (`createApp`, `express.json({limit:'16kb'})`, felhanterare sist) + `server.js` (start, databaskoll). Gamla rutter ska fortfarande fungera efteråt | ✅ |
 | 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ✅ |
 | 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ✅ |
-| 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ☐ |
+| 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ✅ |
 | 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id` | ☐ |
 | 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network | ☐ |
 | 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ☐ |
@@ -143,10 +176,10 @@ _Underlag till `STARTING_POINT.md`._
 | 7 | DELETE | `/api/equipment/:id` | Ja (soft delete, svarar 200) | Ska ses över |
 | 8 | GET | `/api/categories` | Nej | ✅ Klar (steg 4) |
 | 9 | GET | `/api/depots` | Nej | ✅ Klar (steg 4) |
-| 10 | GET | `/api/bookings` | Nej | Ny |
-| 11 | GET | `/api/bookings/:id` | Nej | Ny |
-| 12 | POST | `/api/bookings` | Ja (transaktion) | Ska ses över |
-| 13 | PATCH | `/api/bookings/:id/status` | Nej | Ny |
+| 10 | GET | `/api/bookings` | Nej | ✅ Klar (steg 5) |
+| 11 | GET | `/api/bookings/:id` | Nej | ✅ Klar (steg 5) |
+| 12 | POST | `/api/bookings` | Ja (transaktion) | ✅ Klar (steg 5) |
+| 13 | PATCH | `/api/bookings/:id/status` | Nej | ✅ Klar (steg 5) |
 | 14 | POST | `/api/reports` | Ja | Ska ses över |
 | 15 | GET | `/api/reports/equipment/:id` | Ja | Ska ses över |
 

@@ -8,7 +8,7 @@ Each test describes what is tested, how it is run, the expected result and the a
 |---|---|---|---|
 | DB2-01 | Re-run of DB-01 (JOIN) with the extended v2 seed | 2026-12-04 | Pass |
 | DB2-02 | Privileges of the application user (new GRANTs in v2) | 2026-12-04 | Pass |
-| DB2-03 | Booking status change and equipment status in the same transaction | | Not run |
+| DB2-03 | Booking status change and equipment status in the same transaction | 2026-12-04 | Pass |
 | DB2-04 | Concurrent bookings of the same item (`SELECT … FOR UPDATE`) | | Not run |
 
 ---
@@ -95,11 +95,51 @@ The error messages say `'nordicrent_app_user'@'localhost'` because they show whe
 
 **What is tested:** `PATCH /api/bookings/:id/status` (decision 8). The booking status and the status of its items change together, all or nothing: `active` → items become `rented`, `returned` → items become `available`.
 
-**How it is run:** _To be filled in._
+**Allowed changes (decision 8):** `confirmed` → `active` (picked up), `confirmed` → `cancelled`, `active` → `returned`. Everything else → `409 INVALID_STATUS_TRANSITION`.
 
-**Expected result:** _To be filled in._
+**How it is run:** After a fresh run of `database/setup.sql` followed by `database/seed.sql`, with the API running. Starting point in the seed: booking 16 is `confirmed` (item 5, `available`), booking 14 is `confirmed` (item 11), booking 13 is `active` (items 4 and 11, both `rented`). Each step is a `PATCH` and the item is checked afterwards with `GET /api/equipment/:id`:
 
-**Actual result:** _Not run yet._
+```bash
+# PATCH helper: booking id, then the new status
+patch() {
+  curl -i -X PATCH http://localhost:3000/api/bookings/$1/status \
+    -H "Content-Type: application/json" -d "{\"status\": \"$2\"}"
+}
+
+patch 16 active      # 1
+patch 16 active      # 2
+patch 16 cancelled   # 3
+patch 16 returned    # 4
+patch 16 active      # 5
+patch 14 active      # 6  item 11 is still rented in booking 13
+patch 13 returned    # 7
+patch 14 active      # 8  item 11 is back in the depot
+
+curl http://localhost:3000/api/equipment/5   # after step 1 and step 4
+curl http://localhost:3000/api/equipment/11  # after step 6, 7 and 8
+```
+
+**Expected result:**
+- A change that is allowed gives `200` with the updated booking, and the items follow: `active` → `unavailable` (`rented` in the database), `returned` → `available`.
+- A change that is not allowed gives `409` and nothing changes, neither the booking nor its items.
+- A booking cannot become `active` while one of its items is not in the depot: `409 EQUIPMENT_UNAVAILABLE`, and the rollback leaves the booking `confirmed`.
+
+**Actual result (2026-12-04):** As expected.
+
+| # | Change | Response | Items afterwards |
+|---|---|---|---|
+| 1 | 16: `confirmed` → `active` | `200`, `"status": "active"` | 5 → `unavailable` |
+| 2 | 16: `active` → `active` | `409 INVALID_STATUS_TRANSITION`: "Cannot change status from active to active" | unchanged |
+| 3 | 16: `active` → `cancelled` | `409 INVALID_STATUS_TRANSITION` | unchanged |
+| 4 | 16: `active` → `returned` | `200`, `"status": "returned"` | 5 → `available` |
+| 5 | 16: `returned` → `active` | `409 INVALID_STATUS_TRANSITION` | unchanged |
+| 6 | 14: `confirmed` → `active` | `409 EQUIPMENT_UNAVAILABLE`: "Equipment not available for pickup: 11" | booking 14 still `confirmed`, 11 still `unavailable` |
+| 7 | 13: `active` → `returned` | `200` | 4 and 11 → `available` (both items of the booking) |
+| 8 | 14: `confirmed` → `active` | `200` | 11 → `unavailable` |
+
+Steps 6–8 show the whole chain: item 11 cannot be picked up for booking 14 until booking 13 has returned it. `confirmed` → `cancelled` is tested with the teacher's Postman request `PATCH cancel created booking` on a new booking (see `MANUAL_CHECKS.md`).
+
+**Error found during the test:** the first run of step 1 gave `500`. The terminal showed `ERROR 1142: SELECT with locking clause command denied ... for table 'booking_lines'`. `FOR UPDATE` in a JOIN locks the rows of **every** table in the query, and locking a row requires the right to change it, but the application user only has `SELECT, INSERT` on `booking_lines` (DB2-02). The fix was `FOR UPDATE OF e`, which only locks the `equipment` rows. Nothing had changed after the `500`: the rollback in `catch` undid the transaction.
 
 ---
 
