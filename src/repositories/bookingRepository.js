@@ -145,6 +145,76 @@ class BookingRepository {
       connection.release();
     }
   }
+
+  // PATCH status: the booking and its items change together (all or nothing).
+  async changeStatus(id, newStatus, allowedFrom) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      // 1. Lock the booking row, so two status changes cannot run at the same time.
+      const [bookings] = await connection.execute(
+        'SELECT status FROM bookings WHERE booking_id = ? FOR UPDATE',
+        [id]
+      );
+      if (bookings.length === 0) {
+        throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+      }
+      const currentStatus = bookings[0].status;
+      if (!allowedFrom.includes(currentStatus)) {
+        throw new ApiError(409, 'INVALID_STATUS_TRANSITION',
+          `Cannot change status from ${currentStatus} to ${newStatus}`);
+      }
+
+      // 2. Picked up: every item must be in the depot, then they become rented.
+      if (newStatus === 'active') {
+        const [items] = await connection.execute(
+          `SELECT e.equipment_id, e.status
+           FROM equipment AS e
+           JOIN booking_lines AS bl ON bl.equipment_id = e.equipment_id
+           WHERE bl.booking_id = ?
+           ORDER BY e.equipment_id
+           FOR UPDATE OF e`,
+          [id]
+        );
+        const notAvailable = items
+          .filter((item) => item.status !== 'available')
+          .map((item) => item.equipment_id);
+        if (notAvailable.length > 0) {
+          throw new ApiError(409, 'EQUIPMENT_UNAVAILABLE',
+            `Equipment not available for pickup: ${notAvailable.join(', ')}`);
+        }
+        await connection.execute(
+          `UPDATE equipment SET status = 'rented'
+           WHERE equipment_id IN (SELECT equipment_id FROM booking_lines WHERE booking_id = ?)`,
+          [id]
+        );
+      }
+
+      // 3. Returned: the items are back in the depot.
+      if (newStatus === 'returned') {
+        await connection.execute(
+          `UPDATE equipment SET status = 'available'
+           WHERE status = 'rented'
+             AND equipment_id IN (SELECT equipment_id FROM booking_lines WHERE booking_id = ?)`,
+          [id]
+        );
+      }
+
+      // 4. The booking itself.
+      await connection.execute(
+        'UPDATE bookings SET status = ? WHERE booking_id = ?',
+        [newStatus, id]
+      );
+
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
 }
 
 module.exports = BookingRepository;

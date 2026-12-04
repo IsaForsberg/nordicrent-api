@@ -3,6 +3,15 @@
 const toApiBooking = require('../utils/toApiBooking');
 const ApiError = require('../utils/ApiError');
 
+// Decision 8: which status a booking may come FROM to reach each new status.
+// confirmed → active/cancelled, active → returned. Everything else → 409.
+const ALLOWED_FROM = {
+  confirmed: [],
+  active: ['confirmed'],
+  cancelled: ['confirmed'],
+  returned: ['active']
+};
+
 // Rules for bookings. Gets the repository from app.js (dependency injection).
 class BookingService {
   constructor(repository) {
@@ -25,6 +34,11 @@ class BookingService {
   async create(input) {
     const newId = await this.repository.create(input);
     return this.get(newId);
+  }
+
+   async changeStatus(id, newStatus) {
+    await this.repository.changeStatus(id, newStatus, ALLOWED_FROM[newStatus]);
+    return this.get(id);
   }
 }
 

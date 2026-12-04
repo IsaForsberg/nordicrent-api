@@ -7,6 +7,8 @@ const ITEM_FIELDS = ['equipmentId', 'quantity'];
 const MAX_ITEMS = 10;       // every item = queries inside the transaction
 const MAX_ID = 2147483647;  // signed INT in MySQL, same limit as parseId
 
+const BOOKING_STATUSES = ['confirmed', 'active', 'returned', 'cancelled'];
+
 function invalid(message) {
   return new ApiError(400, 'VALIDATION_ERROR', message);
 }
@@ -79,4 +81,19 @@ function validateBookingBody(body) {
   return { customerId, startDate, endDate, equipmentIds };
 }
 
-module.exports = { validateBookingBody };
+// PATCH /:id/status: only { "status": "..." } with a known status.
+function validateBookingStatusBody(body) {
+  if (!isObject(body)) {
+    throw invalid('The request body must be a JSON object');
+  }
+  const unknown = Object.keys(body).filter((key) => key !== 'status');
+  if (unknown.length > 0) {
+    throw invalid(`Unknown field(s): ${unknown.join(', ')}`);
+  }
+  if (!BOOKING_STATUSES.includes(body.status)) {
+    throw invalid(`status must be one of: ${BOOKING_STATUSES.join(', ')}`);
+  }
+  return body.status;
+}
+
+module.exports = { validateBookingBody, validateBookingStatusBody };
