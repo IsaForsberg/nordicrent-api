@@ -5,7 +5,7 @@ const pool = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler')
 const EquipmentRepository = require('./repositories/equipmentRepository');
 const { reportsCollection } = require('./config/mongo');
-const { positiveId, validBooking, validReport } = require('./validation');
+const { positiveId, validReport } = require('./validation');
 const EquipmentService = require('./services/equipmentService');
 const createEquipmentRouter = require('./routes/equipment.routes');
 const LookupRepository = require('./repositories/lookupRepository')
@@ -17,20 +17,6 @@ const createBookingRouter = require('./routes/booking.routes');
 function createApp() {
   const app = express();
   app.use(express.json({ limit: '16kb' }));
-
-  // MySQL errors that passed the JS validation → HTTP status.
-// 409 = conflicts with existing data, 400 = MySQL rejected the input,
-// 500 = unexpected error (generic message to the client, details only in the terminal).
-function dbFailure(error, res) {
-  if (['ER_DUP_ENTRY', 'ER_ROW_IS_REFERENCED_2'].includes(error.code)) {
-    return res.status(409).json({ error: 'Database constraint rejected the change' });
-  }
-  if (['ER_CHECK_CONSTRAINT_VIOLATED', 'ER_NO_REFERENCED_ROW_2'].includes(error.code)) {
-    return res.status(400).json({ error: 'Database rejected the data input' });
-  }
-  console.error('MySQL failure:', error.code || error.message);
-  return res.status(500).json({ error: 'Database operation failed' });
-}
 
 
 
@@ -50,70 +36,6 @@ const bookingRepository = new BookingRepository(pool);
 const bookingService = new BookingService(bookingRepository);
 app.use('/api/bookings', createBookingRouter(bookingService));
 
-
-// POST /api/bookings: booking + booking lines in one transaction (all or nothing).
-app.post('/api/bookings', async (req, res) => {
-  if (!validBooking(req.body)) {
-    return res.status(400).json({ error: 'Missing or invalid fields. Required: customer_id, equipment_ids, start_date, end_date' });
-  }
-  // Declared before try so catch and finally can use it (block scope).
-  const connection = await pool.getConnection();
-  try {
-    // The transaction lives on one connection, so every query uses connection, not pool.
-    await connection.beginTransaction();
-    const [result] = await connection.execute(
-      'INSERT INTO bookings (customer_id, start_date, end_date) VALUES (?, ?, ?)',
-      [Number(req.body.customer_id), req.body.start_date, req.body.end_date]
-    );
-    const bookingId = result.insertId;
-
-    const equipment_ids = req.body.equipment_ids;
-
-    for (const equipmentId of equipment_ids) {
-
-      // Overlap check (<= and >= give the buffer day). Runs before the INSERT,
-      // otherwise it would find this booking's own line.
-      const [conflicts] = await connection.execute(
-        `SELECT b.booking_id
-         FROM booking_lines AS bl
-         JOIN bookings AS b ON b.booking_id = bl.booking_id
-         WHERE bl.equipment_id = ?
-           AND b.status IN ('confirmed', 'active')
-           AND b.start_date <= ?
-           AND b.end_date   >= ?`,
-        [Number(equipmentId), req.body.end_date, req.body.start_date]
-      );
-
-      if (conflicts.length > 0) {
-        await connection.rollback();
-        return res.status(409).json({ error: 'The selected date is not available' });
-      }
-
-      // Price is copied from equipment (snapshot), never taken from the client.
-      const [lineResult] = await connection.execute(
-        `INSERT INTO booking_lines (booking_id, equipment_id, daily_price)
-         SELECT ?, equipment_id, daily_price
-         FROM equipment
-         WHERE equipment_id = ? AND status <> 'retired' AND status <> 'maintenance'`,
-        [bookingId, Number(equipmentId)]
-      );
-
-      // 0 rows = equipment missing, retired or in maintenance → undo the whole booking.
-      if (lineResult.affectedRows === 0) {
-        await connection.rollback();
-        return res.status(409).json({ error: 'Equipment not found or not available' });
-      }
-    }
-    await connection.commit();
-    return res.status(201).json({ booking_id: bookingId });
-  } catch (error) {
-    await connection.rollback();
-    console.error('POST /api/bookings failed:', error.message);
-    return dbFailure(error, res);
-  } finally {
-    connection.release();
-  }
-});
 
 
 // POST /api/reports: saves a condition report in MongoDB after checking the item in MySQL.
@@ -136,7 +58,6 @@ app.post('/api/reports', async (req, res) => {
     const result = await reportsCollection().insertOne(document);
     return res.status(201).json({ report_id: result.insertedId.toString() });
   } catch (error) {
-    // Only a SELECT in MySQL (no constraint errors possible), so no dbFailure here.
     console.error('POST /api/reports failed:', error.message);
     return res.status(500).json({ error: 'Could not save report' });
   }
