@@ -34,7 +34,7 @@ Each test describes what is tested, how it is run, the expected result and the a
 
 ## DB2-02: Privileges of the application user
 
-**What is tested:** That `nordicrent_app_user` only has the privileges the v2 routes need (decision 6 in `PROJECT_PLAN_V2.md`): `UPDATE` on `bookings`, and on `customers` only `SELECT (customer_id)`, so the API can check that a customer exists but never read personal data.
+**What is tested:** That `nordicrent_app_user` only has the privileges the v2 routes need (decision 6 in `PROJECT_PLAN_V2.md`): `UPDATE` on `bookings`, and on `customers` only `SELECT (customer_id, deleted_at)`, so the API can check that a customer exists and is not anonymized, but never read personal data.
 
 **How it is run:** After a fresh run of `database/setup.sql` followed by `database/seed.sql`. The test has to run **as the application user**, not as root: root may do everything, so it would prove nothing. Logged in from the terminal (password = `DB_PASSWORD` in `.env`):
 
@@ -50,6 +50,7 @@ SELECT CURRENT_USER();
 
 -- Allowed:
 SELECT customer_id FROM customers WHERE customer_id = 1;
+SELECT customer_id, deleted_at FROM customers WHERE customer_id IN (1, 8);
 UPDATE bookings SET status = status WHERE booking_id = 1;  -- writes the same value, changes nothing
 
 -- Denied:
@@ -63,7 +64,7 @@ The denied statements cannot change any data: MySQL checks the privileges before
 
 **Expected result:**
 - `CURRENT_USER()` shows `nordicrent_app_user@%`.
-- The two allowed statements run without errors.
+- The three allowed statements run without errors.
 - The four denied statements are stopped with `ERROR 1142` (no privilege on the table) or `ERROR 1143` (no privilege on the column).
 
 **Actual result (2026-12-04):** As expected.
@@ -71,16 +72,22 @@ The denied statements cannot change any data: MySQL checks the privileges before
 | Statement | Result | Why |
 |---|---|---|
 | `SELECT CURRENT_USER()` | `nordicrent_app_user@%` | the right account is tested |
-| `SELECT customer_id FROM customers ...` | 1 row | column privilege `SELECT (customer_id)` |
+| `SELECT customer_id FROM customers ...` | 1 row | column privilege `SELECT (customer_id, deleted_at)` |
+| `SELECT customer_id, deleted_at ... IN (1, 8)` | 2 rows: 1 → `NULL`, 8 → `2026-09-30 10:15:00` | same column privilege (added after the first run, see below) |
 | `UPDATE bookings SET status = status ...` | OK, 1 row matched, 0 changed | `UPDATE` on `bookings` (new in v2) |
 | `SELECT first_name, email FROM customers` | `ERROR 1143 (42000): SELECT command denied ... for column 'first_name' in table 'customers'` | no privilege on the personal data columns |
-| `SELECT * FROM customers` | `ERROR 1142 (42000): SELECT command denied ... for table 'customers'` | `*` asks for every column, the user only has one |
+| `SELECT * FROM customers` | `ERROR 1142 (42000): SELECT command denied ... for table 'customers'` | `*` asks for every column, the user only has two |
 | `DELETE FROM bookings WHERE booking_id = 1` | `ERROR 1142 (42000): DELETE command denied ... for table 'bookings'` | no `DELETE` anywhere (soft delete and status changes instead) |
 | `UPDATE booking_lines SET daily_price = 0` | `ERROR 1142 (42000): UPDATE command denied ... for table 'booking_lines'` | lines are only `SELECT, INSERT`: a price snapshot is never changed |
 
 The error messages say `'nordicrent_app_user'@'localhost'` because they show where the connection came from (inside the container). `CURRENT_USER()` shows the account MySQL matched, `'%'` = any host.
 
-**Decision after the test:** the API can check that a customer exists (`customer_id`) without being able to read names, emails or phone numbers. If the code ever tries, MySQL stops it even if the JavaScript has a bug.
+**Change after the first run (2026-12-04):** the first run had only `SELECT (customer_id)`. When `POST /api/bookings` was tested, the anonymized customer 8 could still get a new booking (`201`), because the API could see that the row exists but not that it is anonymized. The privilege was extended to `SELECT (customer_id, deleted_at)` in `setup.sql`, and the customer check in `BookingRepository.create` became `WHERE customer_id = ? AND deleted_at IS NULL`. `deleted_at` is not personal data, only a timestamp that says the personal data has been removed. After a new run of `setup.sql` + `seed.sql`:
+- `SELECT customer_id, deleted_at` as the application user → 2 rows (see the table).
+- `SELECT first_name FROM customers` as the application user → still `ERROR 1143`.
+- `POST /api/bookings` with `"customerId": 8` → `400 INVALID_CUSTOMER`, and the number of bookings is the same before and after (16), so nothing was saved.
+
+**Decision after the test:** the API can check that a customer exists and is not anonymized (`customer_id`, `deleted_at`) without being able to read names, emails or phone numbers. If the code ever tries, MySQL stops it even if the JavaScript has a bug.
 
 ---
 
