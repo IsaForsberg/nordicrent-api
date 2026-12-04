@@ -1,4 +1,6 @@
-# NordicRent — Database Tests
+# NordicRent — Database Tests (v1)
+
+> Tests from the MySQL course (v1, handed in 2026-11-19). The port in the curl examples has been changed from 3007 to 3000 so they still work with API v2. Tests for API v2 are in [`DATABASE_TESTS_V2.md`](DATABASE_TESTS_V2.md).
 
 Three database tests that were run against MySQL. Each test describes what is tested, how it is run, the expected result and the actual result.
 
@@ -92,12 +94,12 @@ SELECT * FROM equipment;
 
 ```bash
 # A. Negative price
-curl -i -X POST http://localhost:3007/api/equipment \
+curl -i -X POST http://localhost:3000/api/equipment \
   -H "Content-Type: application/json" \
   -d '{"category_id": 1, "depot_id": 1, "model_name": "Test Kayak", "daily_price": -50, "purchase_date": "2026-11-14"}'
 
 # B. Category that does not exist
-curl -i -X POST http://localhost:3007/api/equipment \
+curl -i -X POST http://localhost:3000/api/equipment \
   -H "Content-Type: application/json" \
   -d '{"category_id": 999, "depot_id": 1, "model_name": "Test Kayak", "daily_price": 350, "purchase_date": "2026-11-14"}'
 ```
@@ -219,17 +221,17 @@ Unlike the SQL part, the failing case in the API gives **no MySQL error**. `INSE
 
 ```bash
 # Case A (COMMIT): valid booking with two items
-curl -i -X POST http://localhost:3007/api/bookings \
+curl -i -X POST http://localhost:3000/api/bookings \
   -H "Content-Type: application/json" \
   -d '{"customer_id": 1, "start_date": "2026-11-20", "end_date": "2026-11-22", "equipment_ids": [3, 7]}'
 
 # Case F (ROLLBACK): the second item does not exist
-curl -i -X POST http://localhost:3007/api/bookings \
+curl -i -X POST http://localhost:3000/api/bookings \
   -H "Content-Type: application/json" \
   -d '{"customer_id": 1, "start_date": "2026-11-25", "end_date": "2026-11-27", "equipment_ids": [3, 99]}'
 
 # Case G (ROLLBACK): the second item exists but is in maintenance (item 8)
-curl -i -X POST http://localhost:3007/api/bookings \
+curl -i -X POST http://localhost:3000/api/bookings \
   -H "Content-Type: application/json" \
   -d '{"customer_id": 1, "start_date": "2026-11-25", "end_date": "2026-11-27", "equipment_ids": [3, 8]}'
 ```
@@ -391,23 +393,23 @@ The check has to run before the insert. The new booking already exists inside th
 
 ```bash
 # A: first booking
-curl -i -X POST http://localhost:3007/api/bookings -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
   -d '{"customer_id": 1, "start_date": "2026-11-20", "end_date": "2026-11-22", "equipment_ids": [3, 7]}'
 
 # H: same items and dates, another customer
-curl -i -X POST http://localhost:3007/api/bookings -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
   -d '{"customer_id": 2, "start_date": "2026-11-20", "end_date": "2026-11-22", "equipment_ids": [3, 7]}'
 
 # I: starts on A's return day (buffer day)
-curl -i -X POST http://localhost:3007/api/bookings -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
   -d '{"customer_id": 2, "start_date": "2026-11-22", "end_date": "2026-11-24", "equipment_ids": [3]}'
 
 # J: starts the day after A's return day
-curl -i -X POST http://localhost:3007/api/bookings -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
   -d '{"customer_id": 2, "start_date": "2026-11-23", "end_date": "2026-11-25", "equipment_ids": [3]}'
 
 # K: item 7 is free on these dates, item 3 overlaps with J
-curl -i -X POST http://localhost:3007/api/bookings -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
   -d '{"customer_id": 3, "start_date": "2026-11-23", "end_date": "2026-11-24", "equipment_ids": [7, 3]}'
 ```
 
