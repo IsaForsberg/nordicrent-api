@@ -10,6 +10,9 @@ const EquipmentService = require('./services/equipmentService');
 const createEquipmentRouter = require('./routes/equipment.routes');
 const LookupRepository = require('./repositories/lookupRepository')
 const { createCategoryRouter, createDepotRouter } = require('./routes/lookup.routes')
+const BookingRepository = require('./repositories/bookingRepository');
+const BookingService = require('./services/bookingService');
+const createBookingRouter = require('./routes/booking.routes');
 
 function createApp() {
   const app = express();
@@ -42,6 +45,10 @@ app.use('/api/equipment', createEquipmentRouter(equipmentService));
 const lookupRepository = new LookupRepository(pool);
 app.use('/api/categories', createCategoryRouter(lookupRepository));
 app.use('/api/depots', createDepotRouter(lookupRepository));
+
+const bookingRepository = new BookingRepository(pool);
+const bookingService = new BookingService(bookingRepository);
+app.use('/api/bookings', createBookingRouter(bookingService));
 
 
 // POST /api/bookings: booking + booking lines in one transaction (all or nothing).
