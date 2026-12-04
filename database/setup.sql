@@ -93,7 +93,8 @@ GRANT SELECT ON nordicrent_api.categories TO 'nordicrent_app_user'@'%';
 GRANT SELECT ON nordicrent_api.depots TO 'nordicrent_app_user'@'%';
 GRANT SELECT, INSERT, UPDATE ON nordicrent_api.bookings TO 'nordicrent_app_user'@'%';
 GRANT SELECT, INSERT ON nordicrent_api.booking_lines TO 'nordicrent_app_user'@'%';
-GRANT SELECT (customer_id) ON nordicrent_api.customers TO 'nordicrent_app_user'@'%';
+
+GRANT SELECT (customer_id, deleted_at) ON nordicrent_api.customers TO 'nordicrent_app_user'@'%';
 
 -- Shows that the privileges are correct.
 SHOW GRANTS FOR 'nordicrent_app_user'@'%';

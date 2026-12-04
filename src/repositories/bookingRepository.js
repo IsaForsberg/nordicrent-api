@@ -1,5 +1,7 @@
 'use strict';
 
+const ApiError = require('../utils/ApiError');
+
 // All SQL for bookings. Only talks to the database: no req/res, no status codes.
 class BookingRepository {
   constructor(pool) {
@@ -28,7 +30,7 @@ class BookingRepository {
       lines: lineRows.filter((line) => line.booking_id === booking.booking_id)
     }));
   }
-  
+
   // One booking with its lines, or null if it does not exist.
   async findById(id) {
     const [bookingRows] = await this.pool.execute(
@@ -55,6 +57,93 @@ class BookingRepository {
     );
 
     return { booking, lines: lineRows };
+  }
+
+  // POST: booking + booking lines in one transaction (all or nothing). Returns the new id.
+  async create({ customerId, startDate, endDate, equipmentIds }) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      // 1. The customer must exist and not be anonymized
+      //    (the app user may only read customer_id and deleted_at).
+      const [customers] = await connection.execute(
+        'SELECT customer_id FROM customers WHERE customer_id = ? AND deleted_at IS NULL',
+        [customerId]
+      );
+      if (customers.length === 0) {
+        throw new ApiError(400, 'INVALID_CUSTOMER', `Unknown customer: ${customerId}`);
+      }
+
+      // 2. Lock the items' rows until COMMIT/ROLLBACK, so two bookings
+      //    of the same item at the same moment cannot both pass step 3.
+      const marks = equipmentIds.map(() => '?').join(', ');
+      const [items] = await connection.execute(
+        `SELECT equipment_id, status
+         FROM equipment
+         WHERE equipment_id IN (${marks}) AND status <> 'retired'
+         ORDER BY equipment_id
+         FOR UPDATE`,
+        equipmentIds
+      );
+
+      const found = items.map((item) => item.equipment_id);
+      const missing = equipmentIds.filter((id) => !found.includes(id));
+      if (missing.length > 0) {
+        throw new ApiError(400, 'INVALID_EQUIPMENT', `Unknown equipment: ${missing.join(', ')}`);
+      }
+
+      const inMaintenance = items
+        .filter((item) => item.status === 'maintenance')
+        .map((item) => item.equipment_id);
+      if (inMaintenance.length > 0) {
+        throw new ApiError(409, 'EQUIPMENT_UNAVAILABLE', `Equipment in maintenance: ${inMaintenance.join(', ')}`);
+      }
+
+      // 3. Overlap check (<= and >= give the buffer day), same rule as v1.
+      const [conflicts] = await connection.execute(
+        `SELECT DISTINCT bl.equipment_id
+         FROM booking_lines AS bl
+         JOIN bookings AS b ON b.booking_id = bl.booking_id
+         WHERE bl.equipment_id IN (${marks})
+           AND b.status IN ('confirmed', 'active')
+           AND b.start_date <= ?
+           AND b.end_date >= ?`,
+        [...equipmentIds, endDate, startDate]
+      );
+      if (conflicts.length > 0) {
+        const ids = conflicts.map((row) => row.equipment_id).join(', ');
+        throw new ApiError(409, 'BOOKING_CONFLICT', `Equipment already booked on these dates: ${ids}`);
+      }
+
+      // 4. The booking. Status gets its default value 'confirmed'.
+      const [result] = await connection.execute(
+        'INSERT INTO bookings (customer_id, start_date, end_date) VALUES (?, ?, ?)',
+        [customerId, startDate, endDate]
+      );
+      const bookingId = result.insertId;
+
+      // 5. One line per item. The price is copied from equipment (snapshot), never from the client.
+      for (const equipmentId of equipmentIds) {
+        await connection.execute(
+          `INSERT INTO booking_lines (booking_id, equipment_id, daily_price)
+           SELECT ?, equipment_id, daily_price
+           FROM equipment
+           WHERE equipment_id = ?`,
+          [bookingId, equipmentId]
+        );
+      }
+
+      await connection.commit();
+      return bookingId;
+    } catch (error) {
+      // Any error above (our own 400/409 or a MySQL error) undoes everything.
+      await connection.rollback();
+      throw error;
+    } finally {
+      // The connection goes back to the pool, success or not.
+      connection.release();
+    }
   }
 }
 

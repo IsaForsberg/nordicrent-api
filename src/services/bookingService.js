@@ -21,6 +21,11 @@ class BookingService {
     }
     return toApiBooking(result);
   }
+
+  async create(input) {
+    const newId = await this.repository.create(input);
+    return this.get(newId);
+  }
 }
 
 module.exports = BookingService;
