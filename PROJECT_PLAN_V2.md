@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 6** (rapporter, rutt 14–15) (se [Roadmap](#roadmap)). Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
+**Nu: steg 7** (frontend) (se [Roadmap](#roadmap)). Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -28,9 +28,11 @@
 - [x] 3.7 (2026-12-01): gamla `app.post`/`app.put`/`app.delete` för `/api/equipment` och `validEquipment`-importen borttagna ur `app.js`. `dbFailure` ligger kvar, den används av `POST /api/bookings` tills steg 5. Testat: GET-rutterna 200, POST create equipment 201, okänd rutt 404.
 - [x] Steg 4 (2026-12-01): `GET /api/categories` + `GET /api/depots` via `LookupRepository` och `lookup.routes.js`, ingen service (se [Struktur och OOP](#struktur-och-oop-route--service--repository)). Testat i Postman (01): 200, 9 kategorier, 3 depåer, health 200.
 - [x] Steg 5 (2026-12-04): alla fyra bokningsrutterna genom router → service → repository, se [Steg 5 i delsteg](#steg-5-i-delsteg). Testat med curl och Postman (03, 06). DB2-01, DB2-02 och DB2-03 körda och ifyllda i `DATABASE_TESTS_V2.md`.
-- [ ] Lärarens `04 POST report` ger **400** tills steg 6: den skickar v2-format (`checklist` som array), men den gamla rutten validerar med v1-`validReport` (`checklist` som objekt). Väntat, inget fel. (`03 POST booking` fungerar sedan 5.3.)
+- [x] Steg 6 (2026-12-06): båda rapportrutterna genom router → service → repository, `validation.js` borttagen, se [Steg 6 i delsteg](#steg-6-i-delsteg). Testat med curl och Postman (04: POST 201, GET visar rapporten).
+- [x] Lärarens `04 POST report` gav 400 fram till steg 6 (v1-`validReport` krävde `checklist` som objekt). Fungerar sedan 6.4: 201.
 - [ ] DB2-04 (samtidiga bokningar, `FOR UPDATE`): körs i två terminalfönster samtidigt, inte gjort än.
 - [ ] README: skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
+- [ ] README: de egna rapportkraven (beslut 9–10): POST 404 för saknad/retired artikel men GET utan MySQL-koll, `checklist` 1–20 punkter à max 100 tecken, `notes` max 1000, v1-adaptern i `toApiReport`. Görs i steg 10.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
 ### Steg 3 i delsteg
@@ -119,6 +121,31 @@ app.js:  pool → new EquipmentRepository(pool) → new EquipmentService(repo) �
 - **Testat:** POST 201, dubbelbokning 409, buffertdag 409/201, maintenance 409, okänd kund/artikel 400, anonymiserad kund 400, `text/plain` 415, rollback (artikel 3 + 5 där 5 krockar → 19 bokningar före och efter). PATCH: se DB2-03.
 - **Fel på vägen:** glömt `module.exports` i `booking.routes.js`; `findAll`/`list`/`router.get('/')` inte sparade (404 `NOT_FOUND` = rutten saknas, inte bokningen); servern inte omstartad efter ändring (kund 8 fick 201); importen dubblerad (`Identifier has already been declared`) och exporten av `validateBookingStatusBody` saknades; `FOR UPDATE` i JOIN gav `ERROR 1142` för `booking_lines` → `FOR UPDATE OF e` (se DB2-03).
 
+### Steg 6 i delsteg
+
+| # | Vad | Klart |
+|---|---|---|
+| 6.1 | `validateReportBody` i `src/validators/reportValidator.js` (`checklist` som lista med strängar) | ✅ |
+| 6.2 | `ReportRepository` (`create`, `findByEquipmentId`) + `toApiReport` (`_id` → `id`, adapter för v1-rapporter) | ✅ |
+| 6.3 | `ReportService` med två repositories (artikelkoll i MySQL före sparning i MongoDB) | ✅ |
+| 6.4 | `report.routes.js`, koppling i `app.js`, gamla rapportrutterna borttagna | ✅ |
+| 6.5 | `src/validation.js` borttagen (ingen fil använde den längre) | ✅ |
+
+**Så blev steg 6 (2026-12-06):**
+
+| Rutt | Router | Service | Repository | Svar |
+|---|---|---|---|---|
+| `POST /api/reports` | `requireJsonBody`, `validateReportBody` | `create(input)`: `equipmentRepository.findById` → 404, sedan `reportRepository.create` → `toApiReport` | `insertOne` + `createdAt` | 201 + objekt / 400 / 404 / 415 |
+| `GET /api/reports/equipment/:id` | `parseId` | `listForEquipment(id)` → `map(toApiReport)` | `find({ equipmentId }).sort({ createdAt: -1 })` | 200 (även `[]`) / 400 |
+
+- **`validateReportBody`:** samma mönster som bokningarna (okända och saknade fält → 400). `equipmentId` måste vara ett heltal (`"7"` → 400, v1:s `positiveId` släppte igenom text). `notes` trimmad, 1–1000 tecken. `checklist` = lista med 1–20 strängar, varje sträng 1–100 tecken efter `trim()` (längden kollas före `every`, eftersom `every` på `[]` alltid är `true`). `damageFlag` måste vara `true`/`false`. Returnerar rensad data, servicen får aldrig `req.body`.
+- **`ReportRepository` får funktionen `reportsCollection`, inte samlingen:** `createApp()` körs i `server.js` innan `connectMongo()`, så samlingen finns inte än när repositoryt skapas. Funktionen anropas först när en request kommer. `create` lägger till `createdAt` (klienten kan inte skicka den, samma tanke som `DEFAULT` i MySQL) och returnerar `{ _id, ...document }`, eftersom `insertOne` bara ger tillbaka id:t.
+- **`toApiReport`:** `_id` (ObjectId) → `id` (sträng). **Adapter:** de 3 gamla v1-rapporterna har `checklist` som objekt (`{ hull: true, skirt: false }`), de visas som `["hull: ok", "skirt: not ok"]`. Uppgiften (01, rad 35): bygg inte om databasen, gör en adapter i koden.
+- **`ReportService` får två repositories via DI:** `new ReportService(reportRepository, equipmentRepository)`, med **samma** `equipmentRepository`-instans som utrustningsroutern (ett repository har inget eget tillstånd, bara poolen). Den enda regeln som binder ihop MySQL och MongoDB, därför en service (till skillnad från kategorier/depåer).
+- **Ingen `Location` vid POST:** det finns ingen `GET /api/reports/:id` att peka på. Kontraktet säger "201 + objekt".
+- **Testat:** curl: GET 1/5 (nyast först), 12 retired + 999 → `200 []`, `abc`/`0` → 400, v1-checklist → 400, saknade fält → 400, `equipmentId` som text → 400, artikel 999/12 → 404, `text/plain` → 415, trasig JSON → 400. Antal dokument före/efter 404-försöken: 3/3 (inget sparat). Postman 04: POST 201 (artikel 1, via `{{equipmentId}}`), GET visar rapporten överst.
+- **Fel på vägen:** `reportValidator.js` hamnade först i `repositories/` → flyttad till `validators/`.
+
 ---
 
 ## Utgångsläge (från v1)
@@ -140,6 +167,8 @@ _Underlag till `STARTING_POINT.md`._
 | 6 | GRANTs för de nya rutterna | **Räcker redan:** `categories`/`depots` SELECT (rutt 8–9), `bookings`/`booking_lines` SELECT (rutt 10–11). **Nytt:** `UPDATE` på `bookings` (rutt 13). **`customers`:** `GRANT SELECT (customer_id, deleted_at)`, bara de två kolumnerna, så API:et kan kolla att kunden finns och inte är anonymiserad men aldrig läsa personuppgifter. **Ändrat 2026-12-04:** först bara `customer_id`, men då kunde den anonymiserade kunden 8 få en ny bokning (201). Nu `WHERE customer_id = ? AND deleted_at IS NULL` → 400. `deleted_at` är ingen personuppgift, bara en tidsstämpel (DB2-02). DELETE behövs fortfarande inte (soft delete = UPDATE). | Minsta möjliga rättigheter: bara det rutterna faktiskt gör. Kolumn-grant skyddar personuppgifterna i `customers` (samma tanke som i v1, där app-användaren inte fick något där). |
 | 7 | Port: 3007 → 3000 | `3000`. Ändras i `.env`, `.env.example` och fallbacken i serverfilen. | Postman-filerna och uppgiftens exempel använder 3000, så läraren kan köra direkt. Kontrollerat 2026-11-27: inget annat lyssnar på 3000. CampusTalks ligger på 3100 via sin `.env`. |
 | 8 | Tillåtna statusbyten för bokningar (`PATCH /api/bookings/:id/status`) | Bara tre byten: `confirmed` → `active` (kunden hämtar ut), `confirmed` → `cancelled` (avbokning), `active` → `returned` (återlämning). Allt annat → `409`. Okänt statusvärde (t.ex. `"banana"`) → `400`. Artikeln ändras i **samma transaktion**: `active` → bokningens artiklar blir `rented`, `returned` → `available`. | Följer verkligheten: man kan inte lämna tillbaka något som aldrig hämtats ut. `returned` och `cancelled` är slutlägen. Om en avbokad bokning kunde bli aktiv igen skulle överlappskollen (`IN ('confirmed','active')`) ha missat den under tiden → risk för dubbelbokning. 409 = förfrågan krockar med bokningens nuvarande läge. |
+| 9 | Rapporter: 404 för saknad artikel? (uppgiften: "om ditt API väljer den regeln") | **POST:** `404 EQUIPMENT_NOT_FOUND` om artikeln saknas eller är `retired` (`equipmentRepository.findById`), inget sparas i MongoDB. **GET:** ingen MySQL-koll, svarar alltid `200` (tom lista om inga rapporter). | Man ska inte kunna skriva en rapport om något som inte finns i lagret. Men en avvecklad artikels skadehistorik ska gå att läsa, samma tanke som soft delete. Med `findById` i GET skulle retired-artiklar ge 404. |
+| 10 | `checklist`: v1 sparade ett objekt (`{ hull: true }`), kontraktet vill ha en lista med strängar | **Nya rapporter:** bara lista med strängar (1–20 punkter, max 100 tecken per punkt, egna gränser). **Gamla rapporter:** ligger kvar som de är i MongoDB, `toApiReport` gör om dem vid läsning (`"hull: ok"`). | Uppgiften: bygg inte om databasen för att passa ett exempel, gör en adapter. Gränserna skyddar mot jättelistor, samma tanke som max 10 artiklar per bokning. |
 
 ---
 
@@ -153,7 +182,7 @@ _Underlag till `STARTING_POINT.md`._
 | 3 | Utrustning (rutt 2–7) | `validateEquipmentBody` (`partial`), `toApiEquipment` + statusmappning, `EquipmentService` (namn → id, rented-regler, 409), `equipment.routes.js`, filter/sortering med vitlista | ✅ |
 | 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ✅ |
 | 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ✅ |
-| 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id` | ☐ |
+| 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id`, `ReportRepository` + `ReportService`, `validation.js` borttagen | ✅ |
 | 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network | ☐ |
 | 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ☐ |
 | 9 | Postman + `MANUAL_CHECKS.md` | Importera, kör manuellt, anteckna faktiska svar, exportera egen collection + environment till `postman/` | ☐ |
@@ -167,21 +196,21 @@ _Underlag till `STARTING_POINT.md`._
 
 | Nr | Metod | Endpoint | Fanns i v1? | Status |
 |---:|---|---|---|---|
-| 1 | GET | `/api/health` | Ja | Ska ses över |
-| 2 | GET | `/api/equipment` | Ja (utan filter/sortering) | Ska ses över |
-| 3 | GET | `/api/equipment/:id` | Nej | Ny |
-| 4 | POST | `/api/equipment` | Ja | Ska ses över |
-| 5 | PUT | `/api/equipment/:id` | Ja | Ska ses över |
-| 6 | PATCH | `/api/equipment/:id` | Nej | Ny |
-| 7 | DELETE | `/api/equipment/:id` | Ja (soft delete, svarar 200) | Ska ses över |
+| 1 | GET | `/api/health` | Ja | ✅ Klar (steg 2, direkt i `app.js`) |
+| 2 | GET | `/api/equipment` | Ja (utan filter/sortering) | ✅ Klar (steg 3) |
+| 3 | GET | `/api/equipment/:id` | Nej | ✅ Klar (steg 3) |
+| 4 | POST | `/api/equipment` | Ja | ✅ Klar (steg 3) |
+| 5 | PUT | `/api/equipment/:id` | Ja | ✅ Klar (steg 3) |
+| 6 | PATCH | `/api/equipment/:id` | Nej | ✅ Klar (steg 3) |
+| 7 | DELETE | `/api/equipment/:id` | Ja (soft delete, svarar 200) | ✅ Klar (steg 3, svarar nu 204) |
 | 8 | GET | `/api/categories` | Nej | ✅ Klar (steg 4) |
 | 9 | GET | `/api/depots` | Nej | ✅ Klar (steg 4) |
 | 10 | GET | `/api/bookings` | Nej | ✅ Klar (steg 5) |
 | 11 | GET | `/api/bookings/:id` | Nej | ✅ Klar (steg 5) |
 | 12 | POST | `/api/bookings` | Ja (transaktion) | ✅ Klar (steg 5) |
 | 13 | PATCH | `/api/bookings/:id/status` | Nej | ✅ Klar (steg 5) |
-| 14 | POST | `/api/reports` | Ja | Ska ses över |
-| 15 | GET | `/api/reports/equipment/:id` | Ja | Ska ses över |
+| 14 | POST | `/api/reports` | Ja | ✅ Klar (steg 6) |
+| 15 | GET | `/api/reports/equipment/:id` | Ja | ✅ Klar (steg 6) |
 
 ---
 
@@ -199,6 +228,19 @@ _Underlag till `STARTING_POINT.md`._
 - **Mappningen görs i SQL med `AS`**, som uppgiften säger ("mappar du den i repository", rad 70). Ingen `toApi…`-funktion behövs.
 - **Depånamnet = `"NordicRent Centrum, Umeå"`**, samma text som i utrustningslistan och i `?depot=`-filtret, så klienten kan ta ett namn härifrån och filtrera direkt.
 - **Fel på vägen:** `d.name` utan alias `d` (`ER_BAD_FIELD_ERROR`), glömt `return router;`, och `app.use('/api/categories'), createCategoryRouter();` (fel parentes + inget argument). Klass (`LookupRepository`) vs objekt (`lookupRepository`): routern ska ha objektet.
+
+---
+
+**Rapporter: service med två repositories (2026-12-06)**
+
+| Fil | Vad |
+|---|---|
+| `src/repositories/reportRepository.js` | Klassen `ReportRepository`, `constructor(getCollection)`. `create(report)`, `findByEquipmentId(equipmentId)`. Bara MongoDB-anrop. |
+| `src/services/reportService.js` | Klassen `ReportService`, `constructor(reportRepository, equipmentRepository)`. `create(input)` (artikelkoll → 404 → spara), `listForEquipment(id)`. |
+| `src/routes/report.routes.js` | `createReportRouter(service)`: `POST /` och `GET /equipment/:id`. |
+| `src/app.js` | `new ReportRepository(reportsCollection)` (funktionen, utan parentes) och `new ReportService(reportRepository, equipmentRepository)` med samma `equipmentRepository` som utrustningen. |
+
+- **Varför en service här men inte för kategorier/depåer:** rapporterna har en regel som binder ihop två databaser (beslut 9). Utan service skulle routern behöva prata med både MySQL och MongoDB.
 
 ---
 
