@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 8** (OpenAPI + Swagger UI) (se [Roadmap](#roadmap)). Steg 7 klart 2026-12-06: lärarens frontend serveras från `public/` och fungerar mot API:et. Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
+**Nu: steg 9** (Postman + `MANUAL_CHECKS.md`) (se [Roadmap](#roadmap)). Steg 8 klart 2026-12-06: alla 15 rutter dokumenterade i `docs/openapi.yaml`, Swagger UI på `/api-docs`. Steg 7 klart 2026-12-06: lärarens frontend serveras från `public/` och fungerar mot API:et. Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -33,7 +33,8 @@
 - [ ] DB2-04 (samtidiga bokningar, `FOR UPDATE`): körs i två terminalfönster samtidigt, inte gjort än.
 - [ ] README: skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
 - [x] Steg 7 (2026-12-06): frontend i `public/` med `express.static`, kategori och depå som dropdowns, se [Frontend](#frontend). Testat i webbläsaren med DevTools → Network.
-- [ ] Återställ testdatan (`setup.sql` + `seed.sql`) före nästa pass: webbläsartesterna skapade artikel 23, satte 16 till retired och ändrade ett pris.
+- [x] Steg 8 (2026-12-06): OpenAPI + Swagger UI, se [OpenAPI och Swagger UI](#openapi-och-swagger-ui).
+- [x] Testdatan återställd 2026-12-06 kväll (`setup.sql` + `seed.sql`): 21 aktiva artiklar (1–22 utom retired 12), 16 bokningar. Rapporterna i MongoDB påverkas inte (4 st: 3 från v1 + 1 från Postman på artikel 1).
 - [ ] README: nämn ändringen i lärarens frontend (dropdowns för kategori och depå från rutt 8–9, `// NordicRent change:` i `public/app.js`) och att designen inte är min. Görs i steg 10.
 - [ ] README: de egna rapportkraven (beslut 9–10): POST 404 för saknad/retired artikel men GET utan MySQL-koll, `checklist` 1–20 punkter à max 100 tecken, `notes` max 1000, v1-adaptern i `toApiReport`. Görs i steg 10.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
@@ -187,7 +188,7 @@ _Underlag till `STARTING_POINT.md`._
 | 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ✅ |
 | 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id`, `ReportRepository` + `ReportService`, `validation.js` borttagen | ✅ |
 | 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network. Extra: kategori och depå som dropdowns | ✅ |
-| 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ☐ |
+| 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ✅ |
 | 9 | Postman + `MANUAL_CHECKS.md` | Importera, kör manuellt, anteckna faktiska svar, exportera egen collection + environment till `postman/` | ☐ |
 | 10 | Dokument + inlämning | `README.md` (inkl. arkitektur), `STARTING_POINT.md`, `.env.example`, ZIP utan `node_modules`/`.env` | ☐ |
 
@@ -294,6 +295,42 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 ---
 
 ## OpenAPI och Swagger UI
+
+**Klart 2026-12-06.** Tre olika saker (lärarens 05, avsnitt 1): **REST API** = koden i `src/` som svarar. **OpenAPI** = `docs/openapi.yaml`, en beskrivning som inte kör något. **Swagger UI** = webbsidan på `/api-docs` som visar beskrivningen och kan skicka riktiga anrop med *Try it out*. Filen påverkar inte API:ets beteende, men den måste stämma med koden (05, punkt 6).
+
+**Koppling i `src/app.js`** (efter `express.static`, före `notFound`):
+
+```js
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yamljs');
+// …
+const openapi = YAML.load(path.join(__dirname, '..', 'docs', 'openapi.yaml'));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
+```
+
+- **`'..'`** av samma skäl som `public/`: lärarens exempel förutsätter att `app.js` ligger i roten.
+- **`YAML.load` körs en gång vid start**, så servern måste startas om efter ändringar i yaml-filen.
+- **`/api-docs` → 301 → `/api-docs/`:** Swagger lägger själv till snedstrecket.
+
+**Uppbyggnad av `docs/openapi.yaml` (OpenAPI 3.0.3):**
+
+| Del | Innehåll |
+|---|---|
+| `info`, `servers`, `tags` | Titel, `http://localhost:3000`, fem grupper: Health, Equipment, Lookups, Bookings, Reports |
+| `paths` | 10 sökvägar, **15 operationer**. Mönstret för varje: sökväg → metod → `parameters` → `requestBody` → `responses` |
+| `components.parameters` | `IdPath` (1–2147483647, samma gräns som `parseId`), återanvänds på alla `{id}`-sökvägar |
+| `components.schemas` | Error, Equipment, EquipmentInput, EquipmentPatch, Category, Depot, BookingItem, Booking, BookingInput, BookingStatusInput, Report, ReportInput |
+| `components.responses` | BadRequest, NotFound, Conflict, UnsupportedMediaType, InternalError, med alla felkoder från koden uppräknade i beskrivningen |
+
+- **`$ref`** pekar på en komponent i stället för att upprepa den (som att anropa en funktion i `utils/`).
+- **`Equipment` vs `EquipmentInput`:** det som kommer ut har `id` och bara `available`/`unavailable`. Det som går in har inget `id`. `EquipmentPatch` har `minProperties: 1` (= "Send at least one field to update").
+- **`additionalProperties: false`** = okända fält ger 400, som i validatorerna.
+- **Egna beslut står i beskrivningarna:** retire i stället för radering, rented-reglerna (beslut 1), namn → id (beslut 3), `quantity` alltid 1 (beslut 4), minst ett dygn (beslut 5), statusbytena (beslut 8), GET-rapporter utan MySQL-koll (beslut 9), v1-checklistor (beslut 10).
+- **Fördelning:** 8.1 (installation, health, koppling) och 8.2 (components) skrev jag själv. 8.3–8.5 lades in med AI-hjälp och granskades mot koden. Yaml av den storleken skrivs sällan helt för hand: design first med editor, `swagger-jsdoc` från kommentarer, eller genererat av ramverket.
+- **Kontrollerat:** filen läses av `yamljs`, alla `$ref` pekar på något som finns, 15 operationer. `InternalError` används inte av någon rutt än (kan läggas till som `'500'`).
+- **Testat i Swagger UI:** health 200, GET equipment med `status=available`, categories 9 st, bookings/1 200 och 999999 → 404, reports/equipment/12 → `200 []`, POST booking med retired artikel 1 → 400 `INVALID_EQUIPMENT` (en kod som står i 400-listan, ingen bokning sparad). Swagger UI stoppar `abc` som id redan i webbläsaren, eftersom schemat säger heltal.
+
+**npm-varningar vid installationen:** `inflight` och `glob@7` (deprecated, 2 moderate) kommer från **yamljs**, som är gammalt. glob används bara i yamljs kommandoradsverktyg, inte i `YAML.load`. Kör **inte** `npm audit fix --force` (byter till ännu äldre `yamljs@0.1.0`). `@scarf/scarf` (statistik via swagger-ui-dist) blockerades av npm och ska inte godkännas. Alternativ om det ska bli helt rent: `js-yaml` (läraren tillåter "likvärdigt verktyg").
 
 ---
 
