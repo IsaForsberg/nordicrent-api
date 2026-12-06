@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 7** (frontend) (se [Roadmap](#roadmap)). Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
+**Nu: steg 8** (OpenAPI + Swagger UI) (se [Roadmap](#roadmap)). Steg 7 klart 2026-12-06: lärarens frontend serveras från `public/` och fungerar mot API:et. Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -32,6 +32,9 @@
 - [x] Lärarens `04 POST report` gav 400 fram till steg 6 (v1-`validReport` krävde `checklist` som objekt). Fungerar sedan 6.4: 201.
 - [ ] DB2-04 (samtidiga bokningar, `FOR UPDATE`): körs i två terminalfönster samtidigt, inte gjort än.
 - [ ] README: skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
+- [x] Steg 7 (2026-12-06): frontend i `public/` med `express.static`, kategori och depå som dropdowns, se [Frontend](#frontend). Testat i webbläsaren med DevTools → Network.
+- [ ] Återställ testdatan (`setup.sql` + `seed.sql`) före nästa pass: webbläsartesterna skapade artikel 23, satte 16 till retired och ändrade ett pris.
+- [ ] README: nämn ändringen i lärarens frontend (dropdowns för kategori och depå från rutt 8–9, `// NordicRent change:` i `public/app.js`) och att designen inte är min. Görs i steg 10.
 - [ ] README: de egna rapportkraven (beslut 9–10): POST 404 för saknad/retired artikel men GET utan MySQL-koll, `checklist` 1–20 punkter à max 100 tecken, `notes` max 1000, v1-adaptern i `toApiReport`. Görs i steg 10.
 - [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
 
@@ -183,7 +186,7 @@ _Underlag till `STARTING_POINT.md`._
 | 4 | Kategorier och depåer (rutt 8–9) | Repository + routes | ✅ |
 | 5 | Bokningar (rutt 10–13) | GRANTs i `setup.sql`, `validateBookingBody` (fixa `validDate`), transaktionen till `BookingRepository`, `BookingService` med statusbyten, `FOR UPDATE` | ✅ |
 | 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id`, `ReportRepository` + `ReportService`, `validation.js` borttagen | ✅ |
-| 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network | ☐ |
+| 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network. Extra: kategori och depå som dropdowns | ✅ |
 | 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ☐ |
 | 9 | Postman + `MANUAL_CHECKS.md` | Importera, kör manuellt, anteckna faktiska svar, exportera egen collection + environment till `postman/` | ☐ |
 | 10 | Dokument + inlämning | `README.md` (inkl. arkitektur), `STARTING_POINT.md`, `.env.example`, ZIP utan `node_modules`/`.env` | ☐ |
@@ -253,6 +256,40 @@ _Underlag till `STARTING_POINT.md`._
 ---
 
 ## Frontend
+
+**Klart 2026-12-06.** Lärarens färdiga frontend (`Frontend_NordicRent_Ready/public/`) kopierad till `public/`: `index.html`, `app.js`, `styles.css`. Designen är lärarens, inte min.
+
+**Koppling i `src/app.js`:**
+
+```js
+const path = require('node:path');
+// … efter alla routrar, före notFound:
+app.use(express.static(path.join(__dirname, '..', 'public')));
+```
+
+- **`'..'` avviker från lärarens README** (`path.join(__dirname, 'public')`): min `app.js` ligger i `src/`, så `__dirname` = `~/nordicrent-api/src`. Utan `'..'` letar Express i `src/public` → 404.
+- **`path.join` + `__dirname`** i stället för `'./public'`: en relativ sökväg utgår från mappen man startar servern i, `__dirname` från mappen filen ligger i.
+- **Före `notFound`:** Express provar middleware i ordning. Annars ger `GET /` 404 innan `public/` hunnit letas igenom. Efter API-routrarna, så att `/api/...` inte först letas efter som fil.
+- **Samma origin:** frontenden gör `fetch('/api/equipment')` utan värdnamn, så sidan och API:et måste komma från samma server (port 3000). Ingen CORS behövs.
+- **`/app.js` i webbläsaren = `public/app.js`**, inte `src/app.js`. `express.static` lämnar bara ut filer i `public/`.
+
+**Vad frontenden använder:**
+
+| I webbläsaren | Anrop | Svar |
+|---|---|---|
+| Sidan laddas / ↻ Refresh | `GET /api/categories`, `GET /api/depots`, `GET /api/equipment` | 200 (304 om oförändrat) |
+| Add equipment | `POST /api/equipment` | 201 |
+| Edit | `PUT /api/equipment/:id` (alla fem fälten, även status) | 200 / 409 |
+| Delete | `DELETE /api/equipment/:id` | 204 |
+
+- Felmeddelanden läses med `data?.error?.message`, alltså mitt `{ error: { code, message } }`.
+- Sök och statusfilter görs i webbläsaren på den redan hämtade listan, inte med `?status=`.
+
+**Min ändring i lärarens frontend:** kategori och depå är `<select>` i stället för fritext (`index.html`). `loadOptions()` i `public/app.js` hämtar `/api/categories` och `/api/depots` med `Promise.all` och fyller dropdownerna med `fillSelect()` (`textContent`, som läraren). Markerad med `// NordicRent change:`. Samma text som i `GET /api/equipment`, så Edit väljer rätt alternativ automatiskt (beslut 3). Backend validerar ändå: `"Rymdskepp"` via Postman → 400 `INVALID_CATEGORY`. Skrivs i README.
+
+**Testat i webbläsaren (2026-12-06), DevTools → Network:** listan 200/304, categories + depots 200, POST 201 (id 23 "Touring Kajak", Single kayak, Östersund), PUT pris 200, DELETE (id 16 → retired), PUT id 4 → *Available* → **409** "The equipment is rented and cannot be set to available" i formuläret (beslut 1, den "faktiska konflikten" till redovisningen).
+
+- **304 Not Modified:** Express skickar en `ETag`. Är svaret oförändrat använder webbläsaren sin sparade kopia. Inget fel.
 
 ---
 
