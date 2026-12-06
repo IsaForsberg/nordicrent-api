@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#101b2a" />
+  <title>NordicRent | Fleet Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <!-- TEACHING: This page is provided to students; building UI design is not the exam.
+     The interface sends requests to the Express server on the SAME host/port.
+     Backend validation is still required; browser form checks are not security. -->
+  <div class="shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a href="/" class="brand" aria-label="NordicRent home"><span class="brand-mark">N</span><span><strong>NordicRent</strong><small>MANAGEMENT CONSOLE</small></span></a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav aria-label="Workspace"><a class="nav-link active" href="/" aria-current="page"><span class="nav-icon">▦</span> Equipment inventory</a><a class="nav-link muted" href="#workflow"><span class="nav-icon">↗</span> API workflow</a></nav>
+      <div class="sidebar-bottom"><div class="avatar">NR</div><div><strong>NordicRent API v2</strong><small>Student training edition</small></div></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="breadcrumbs">Workspace <span>/</span> Inventory</div><div class="top-actions"><span id="health-status" class="health"><i></i> Connecting…</span><span class="initials">NR</span></div></header>
+      <div class="page-content">
+        <section class="heading"><div><div class="eyebrow">EQUIPMENT CONTROL</div><h1>Inventory overview</h1><p>Manage rental equipment, use your API, and see requests turn into real changes.</p></div><button id="add-btn" class="btn primary" type="button"><span aria-hidden="true">＋</span> Add equipment</button></section>
+        <section class="metrics" aria-label="Inventory statistics"><article class="metric"><span>Total equipment</span><div><strong id="total-stat">—</strong><i class="metric-icon blue">▦</i></div><small>Items returned by the API</small></article><article class="metric"><span>Available</span><div><strong id="available-stat">—</strong><i class="metric-icon teal">✓</i></div><small>Ready for the next rental</small></article><article class="metric"><span>Unavailable</span><div><strong id="unavailable-stat">—</strong><i class="metric-icon gold">◷</i></div><small>Service or currently in use</small></article></section>
+        <!-- TEACHING: table rows are created by frontend/app.js after GET /api/equipment.
+             Each row's buttons call PUT or DELETE and wait for a real HTTP response. -->
+        <section class="panel"><div class="panel-top"><div><h2>Equipment directory</h2><p>All updates are sent to <code>/api/equipment</code>.</p></div><button class="btn subtle" type="button" id="refresh-btn">↻ Refresh</button></div><div class="filters"><label class="search-wrap"><span class="sr-only">Search equipment</span><span>⌕</span><input id="search" placeholder="Search name, depot or category" autocomplete="off" /></label><label><span class="sr-only">Filter by availability</span><select id="status-filter"><option value="all">All statuses</option><option value="available">Available</option><option value="unavailable">Unavailable</option></select></label></div>
+          <div class="table-scroll"><table><thead><tr><th>EQUIPMENT</th><th>CATEGORY</th><th>DEPOT</th><th>DAILY RATE</th><th>STATUS</th><th class="right">ACTIONS</th></tr></thead><tbody id="equipment-rows"></tbody></table></div><div id="empty-state" class="empty" hidden><div class="empty-icon">⌕</div><strong>No equipment found</strong><p>Try another search or add a new item.</p></div><div class="panel-footer"><span id="result-count">Loading equipment…</span><span class="muted-text">NordicRent API v2</span></div>
+        </section>
+        <section id="workflow" class="hint"><div class="hint-icon">↗</div><div><strong>Learn the client–server connection</strong><p>Open your browser’s DevTools → Network. Add an item or change its status and inspect the HTTP method, request JSON, response status, and response body. Use Postman to send the same request.</p></div></section>
+      </div>
+    </main>
+  </div>
+  <!-- TEACHING: this ready-made form sends POST or PUT JSON through fetch().
+       A 201 Location response is visible in DevTools Network and Postman.
+       Error responses from your API are displayed beside the form. -->
+  <dialog id="equipment-dialog"><form id="equipment-form" novalidate><div class="modal-top"><div><div class="eyebrow">NORDICRENT INVENTORY</div><h2 id="dialog-title">Add equipment</h2></div><button class="icon-btn" type="button" id="close-dialog" aria-label="Close dialog">×</button></div><div class="fields"><label>Equipment name <input name="name" id="name" required minlength="2" maxlength="80" placeholder="e.g. Touring Kayak" /></label><label>Category <select name="category" id="category" required><option value="">Choose category…</option></select></label><label>Depot <select name="depot" id="depot" required><option value="">Choose depot…</option></select></label><label>Daily rate (SEK) <input name="dailyRate" id="dailyRate" type="number" required min="1" max="100000" step="0.01" placeholder="e.g. 349" /></label><label class="field-full">Availability <select name="status" id="status"><option value="available">Available</option><option value="unavailable">Unavailable</option></select></label></div><p id="form-error" class="form-error" role="alert" hidden></p><div class="modal-actions"><button class="btn subtle" type="button" id="cancel-dialog">Cancel</button><button id="save-btn" class="btn primary" type="submit">Save equipment</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -15,6 +15,7 @@ const createBookingRouter = require('./routes/booking.routes');
 const ReportRepository = require('./repositories/reportRepository');
 const ReportService = require('./services/reportService');
 const createReportRouter = require('./routes/report.routes');
+const path = require('node:path');
 
 function createApp() {
   const app = express();
@@ -41,6 +42,10 @@ app.use('/api/bookings', createBookingRouter(bookingService));
 const reportRepository = new ReportRepository(reportsCollection);
 const reportService = new ReportService(reportRepository, equipmentRepository);
 app.use('/api/reports', createReportRouter(reportService));
+
+// The ready-made frontend (public/) from the same origin as the API.
+// app.js lives in src/, so public/ is one folder up.
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 
   app.use(notFound);
