@@ -16,6 +16,8 @@ const ReportRepository = require('./repositories/reportRepository');
 const ReportService = require('./services/reportService');
 const createReportRouter = require('./routes/report.routes');
 const path = require('node:path');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yamljs');
 
 function createApp() {
   const app = express();
@@ -46,6 +48,10 @@ app.use('/api/reports', createReportRouter(reportService));
 // The ready-made frontend (public/) from the same origin as the API.
 // app.js lives in src/, so public/ is one folder up.
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// API documentation: Swagger UI reads docs/openapi.yaml (one folder up from src/).
+const openapi = YAML.load(path.join(__dirname, '..', 'docs', 'openapi.yaml'));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
 
 
   app.use(notFound);

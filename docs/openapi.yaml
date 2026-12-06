@@ -1,0 +1,713 @@
+openapi: 3.0.3
+info:
+  title: NordicRent API v2
+  version: 2.0.0
+  description: >
+    REST API for NordicRent: equipment, categories, depots and bookings in MySQL,
+    condition reports in MongoDB. All errors use the shape
+    { "error": { "code": "...", "message": "..." } }.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: Health
+  - name: Equipment
+  - name: Lookups
+  - name: Bookings
+  - name: Reports
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check that the API is running
+      description: Answers without touching the databases.
+      responses:
+        '200':
+          description: The API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/equipment:
+    get:
+      tags: [Equipment]
+      summary: List equipment
+      description: >
+        Returns a JSON array (the frontend requires an array). Retired items are
+        never included. Unknown category or depot gives 200 with an empty array.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [available, unavailable]
+        - name: category
+          in: query
+          description: Exact category name.
+          schema:
+            type: string
+            maxLength: 40
+            example: 2-person tent
+        - name: depot
+          in: query
+          description: Exact depot as "name, city".
+          schema:
+            type: string
+            maxLength: 122
+            example: NordicRent Centrum, Umeå
+        - name: sort
+          in: query
+          description: Default is depot city, then price.
+          schema:
+            type: string
+            enum: [name, dailyRate, -dailyRate]
+      responses:
+        '200':
+          description: The equipment list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Equipment]
+      summary: Create equipment
+      description: >
+        Category and depot are sent as names and looked up in the database
+        (unknown name gives 400). purchase_date is set to today by the server.
+        Status "unavailable" is stored as maintenance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentInput'
+      responses:
+        '201':
+          description: Created. The body is the new item.
+          headers:
+            Location:
+              description: URL of the new item
+              schema:
+                type: string
+                example: /api/equipment/23
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /api/equipment/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Equipment]
+      summary: Get one equipment item
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Equipment]
+      summary: Replace equipment (all five fields)
+      description: >
+        A rented item keeps status rented when "unavailable" is sent (other
+        fields are updated). Setting a rented item to "available" gives 409:
+        only a returned booking ends "rented".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentInput'
+      responses:
+        '200':
+          description: The updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+    patch:
+      tags: [Equipment]
+      summary: Update some fields
+      description: Send at least one field. Same rented rules as PUT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentPatch'
+            example:
+              dailyRate: 159
+      responses:
+        '200':
+          description: The updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+    delete:
+      tags: [Equipment]
+      summary: Retire equipment (soft delete)
+      description: >
+        Sets status to retired instead of deleting the row, so booking history
+        still points to it. The item then disappears from the list and GET gives
+        404. A rented item cannot be retired (409).
+      responses:
+        '204':
+          description: Retired. No body.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/categories:
+    get:
+      tags: [Lookups]
+      summary: List categories
+      description: Read-only. The names are the values used for "category" in equipment.
+      responses:
+        '200':
+          description: All categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+
+  /api/depots:
+    get:
+      tags: [Lookups]
+      summary: List depots
+      description: Read-only. The names ("name, city") are the values used for "depot" in equipment.
+      responses:
+        '200':
+          description: All depots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Depot'
+
+  /api/bookings:
+    get:
+      tags: [Bookings]
+      summary: List bookings
+      responses:
+        '200':
+          description: All bookings with their items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+    post:
+      tags: [Bookings]
+      summary: Create a booking (database transaction)
+      description: >
+        Runs in one MySQL transaction: the customer must exist and not be
+        anonymized, the items are locked (SELECT ... FOR UPDATE), the dates are
+        checked against confirmed and active bookings (end date counts as a
+        buffer day), then the booking and one booking line per item are
+        inserted. Any error rolls back everything. The daily price is copied
+        from the item, never sent by the client. New bookings get status confirmed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInput'
+      responses:
+        '201':
+          description: Created. The body is the new booking.
+          headers:
+            Location:
+              description: URL of the new booking
+              schema:
+                type: string
+                example: /api/bookings/17
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /api/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Bookings]
+      summary: Get one booking
+      responses:
+        '200':
+          description: The booking
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/bookings/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    patch:
+      tags: [Bookings]
+      summary: Change booking status
+      description: >
+        Allowed changes: confirmed to active (picked up, the items become
+        rented), confirmed to cancelled, active to returned (the items become
+        available). Everything else gives 409 INVALID_STATUS_TRANSITION.
+        Picking up fails with 409 EQUIPMENT_UNAVAILABLE if an item is not
+        available. Booking and items change in the same transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingStatusInput'
+      responses:
+        '200':
+          description: The updated booking
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /api/reports:
+    post:
+      tags: [Reports]
+      summary: Save a condition report (MongoDB)
+      description: >
+        There is no foreign key between MongoDB and MySQL, so the API first
+        checks in MySQL that the equipment exists and is not retired (404
+        otherwise, nothing is saved). createdAt is set by the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportInput'
+      responses:
+        '201':
+          description: Saved. The body is the new report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /api/reports/equipment/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Reports]
+      summary: List the reports for one equipment item
+      description: >
+        {id} is the equipment id. Newest first. No check in MySQL, so reports
+        for retired items can still be read (history). No reports gives 200 [].
+      responses:
+        '200':
+          description: The reports, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+components:
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      description: Positive integer, at most 2147483647 (signed INT in MySQL).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        example: 1
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code.
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              description: Human-readable explanation.
+              example: 'Missing field(s): name'
+
+    Equipment:
+      type: object
+      required: [id, name, category, depot, dailyRate, status]
+      properties:
+        id:
+          type: integer
+          example: 23
+        name:
+          type: string
+          example: Touring Kajak
+        category:
+          type: string
+          example: Single kayak
+        depot:
+          type: string
+          description: Depot name and city.
+          example: NordicRent Fjäll, Östersund
+        dailyRate:
+          type: number
+          example: 230
+        status:
+          type: string
+          enum: [available, unavailable]
+          description: >
+            available in the database gives available. rented and maintenance
+            give unavailable. Retired items are never returned.
+
+    EquipmentInput:
+      type: object
+      additionalProperties: false
+      required: [name, category, depot, dailyRate, status]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Touring Kajak
+        category:
+          type: string
+          maxLength: 40
+          description: Must be an existing category name.
+          example: Single kayak
+        depot:
+          type: string
+          maxLength: 122
+          description: Must be an existing depot as "name, city".
+          example: NordicRent Fjäll, Östersund
+        dailyRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 99999.99
+          description: Greater than 0, at most two decimals.
+          example: 230
+        status:
+          type: string
+          enum: [available, unavailable]
+
+    EquipmentPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Same fields as EquipmentInput, but all are optional (at least one).
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        category:
+          type: string
+          maxLength: 40
+        depot:
+          type: string
+          maxLength: 122
+        dailyRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 99999.99
+        status:
+          type: string
+          enum: [available, unavailable]
+
+    Category:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Single kayak
+
+    Depot:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          description: Depot name and city.
+          example: NordicRent Centrum, Umeå
+
+    BookingItem:
+      type: object
+      required: [equipmentId, quantity]
+      properties:
+        equipmentId:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          enum: [1]
+          description: Always 1. Every equipment row is one physical item.
+
+    Booking:
+      type: object
+      required: [id, customerId, startDate, endDate, status, items]
+      properties:
+        id:
+          type: integer
+          example: 17
+        customerId:
+          type: integer
+          example: 1
+        startDate:
+          type: string
+          format: date
+          example: '2026-12-20'
+        endDate:
+          type: string
+          format: date
+          example: '2026-12-21'
+        status:
+          type: string
+          enum: [confirmed, active, returned, cancelled]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingItem'
+
+    BookingInput:
+      type: object
+      additionalProperties: false
+      required: [customerId, startDate, endDate, items]
+      properties:
+        customerId:
+          type: integer
+          minimum: 1
+          description: Must exist and not be anonymized (otherwise 400 INVALID_CUSTOMER).
+          example: 1
+        startDate:
+          type: string
+          format: date
+          description: A real date as YYYY-MM-DD (2026-02-31 gives 400).
+          example: '2026-12-20'
+        endDate:
+          type: string
+          format: date
+          description: Must be after startDate (at least one day).
+          example: '2026-12-21'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: 1 to 10 items, the same equipmentId only once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [equipmentId, quantity]
+            properties:
+              equipmentId:
+                type: integer
+                minimum: 1
+                example: 1
+              quantity:
+                type: integer
+                enum: [1]
+                example: 1
+
+    BookingStatusInput:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [confirmed, active, returned, cancelled]
+          example: cancelled
+
+    Report:
+      type: object
+      required: [id, equipmentId, notes, checklist, damageFlag, createdAt]
+      properties:
+        id:
+          type: string
+          description: The MongoDB _id as text.
+          example: 6b156ba90854cf9427606f05
+        equipmentId:
+          type: integer
+          example: 1
+        notes:
+          type: string
+          example: Left strap inspected
+        checklist:
+          type: array
+          description: >
+            Reports saved before v2 stored an object ({ "hull": true }); they are
+            shown as text like "hull: ok".
+          items:
+            type: string
+          example: [strap, buckles]
+        damageFlag:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-06T14:05:29.248Z'
+
+    ReportInput:
+      type: object
+      additionalProperties: false
+      required: [equipmentId, notes, checklist, damageFlag]
+      properties:
+        equipmentId:
+          type: integer
+          minimum: 1
+          example: 1
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: Left strap inspected
+        checklist:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: [strap, buckles]
+        damageFlag:
+          type: boolean
+          example: false
+
+
+  responses:
+    BadRequest:
+      description: >
+        Invalid input. Codes: VALIDATION_ERROR, INVALID_ID, INVALID_JSON,
+        INVALID_CATEGORY, INVALID_DEPOT, INVALID_CUSTOMER, INVALID_EQUIPMENT,
+        DB_INVALID_INPUT.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: >
+        The resource in the URL does not exist (or is retired).
+        Codes: EQUIPMENT_NOT_FOUND, BOOKING_NOT_FOUND, NOT_FOUND.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: EQUIPMENT_NOT_FOUND
+              message: Equipment not found
+    Conflict:
+      description: >
+        The request is valid but clashes with the current state.
+        Codes: EQUIPMENT_RENTED, EQUIPMENT_UNAVAILABLE, BOOKING_CONFLICT,
+        INVALID_STATUS_TRANSITION, DB_CONFLICT.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: EQUIPMENT_RENTED
+              message: The equipment is rented and cannot be set to available
+    UnsupportedMediaType:
+      description: The body was not sent as application/json.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UNSUPPORTED_MEDIA_TYPE
+              message: 'Use Content-Type: application/json'
+    InternalError:
+      description: Unexpected server error. No internal details are sent.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Internal server error
