@@ -887,7 +887,7 @@ The frontend in `public/` (`index.html`, `app.js`, `styles.css`) is the **ready-
 
 - `src/app.js` serves it with `app.use(express.static(path.join(__dirname, '..', 'public')))`, after the API routers and before `notFound`. `'..'` because `app.js` is in `src/`, so `public/` is one folder up.
 - It uses `GET /api/equipment` (list), `POST` (add), `PUT` (edit, always all five fields) and `DELETE` (remove → retire). The error messages are read with `data?.error?.message`, which is my error format.
-- **My change:** category and depot are dropdowns (`<select>`) instead of free text. `loadOptions()` in `public/app.js` fetches `/api/categories` and `/api/depots` and fills them, so the user can only choose names that exist. The change is marked `// NordicRent change:` in `public/app.js`. The backend still validates the names (a wrong name from Postman → `400 INVALID_CATEGORY`).
+- **My change:** category and depot are dropdowns (`<select>`) instead of free text. `loadOptions()` in `public/app.js` fetches `/api/categories` and `/api/depots` and fills them, so the user can only choose names that exist. The change is marked `// NordicRent change:` in `public/app.js`. The backend still validates the names (a wrong name from Postman → `400 INVALID_CATEGORY`). The change was written with the help of an AI tool after my instructions. I tested it in the browser (DevTools → Network) and can explain how it works.
 - Search and the status filter in the page are done in the browser on the list that is already fetched, not with `?status=`.
 
 Open `http://localhost:3000/`. Every call can be followed in the browser's DevTools → **Network** (method, status, request and response body).
