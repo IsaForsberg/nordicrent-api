@@ -100,7 +100,7 @@ class BookingRepository {
         throw new ApiError(409, 'EQUIPMENT_UNAVAILABLE', `Equipment in maintenance: ${inMaintenance.join(', ')}`);
       }
 
-           // 3. Overlap check (<= and >= give the buffer day), same rule as v1.
+      // 3. Overlap check (<= and >= give the buffer day), same rule as v1.
       //    FOR SHARE makes it a locking read: it reads the latest committed rows,
       //    not the snapshot from the start of the transaction (REPEATABLE READ).
       //    Without it, a booking committed while we waited for the lock was not seen.

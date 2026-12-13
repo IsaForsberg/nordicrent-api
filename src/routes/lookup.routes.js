@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const asyncRoute = require('../middleware/asyncRoute')
+const asyncRoute = require('../middleware/asyncRoute');
 
 function createCategoryRouter(lookup) {
   const router = express.Router();

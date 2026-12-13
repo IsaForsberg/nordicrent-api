@@ -22,7 +22,7 @@ class BookingService {
     const results = await this.repository.findAll();
     return results.map(toApiBooking);
   }
-  
+
   async get(id) {
     const result = await this.repository.findById(id);
     if (!result) {
@@ -36,7 +36,7 @@ class BookingService {
     return this.get(newId);
   }
 
-   async changeStatus(id, newStatus) {
+  async changeStatus(id, newStatus) {
     await this.repository.changeStatus(id, newStatus, ALLOWED_FROM[newStatus]);
     return this.get(id);
   }

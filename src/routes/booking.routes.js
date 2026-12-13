@@ -28,7 +28,7 @@ function createBookingRouter(service) {
     res.status(201).location(`/api/bookings/${created.id}`).json(created);
   }));
 
-   router.patch('/:id/status', asyncRoute(async (req, res) => {
+  router.patch('/:id/status', asyncRoute(async (req, res) => {
     const id = parseId(req.params.id);
     requireJsonBody(req);
     const status = validateBookingStatusBody(req.body);

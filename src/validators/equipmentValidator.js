@@ -76,16 +76,17 @@ function validateEquipmentBody(body, { partial = false } = {}) {
   return clean;
 }
 
- function validateEquipmentQuery(query) {
+function validateEquipmentQuery(query) {
   const clean = {};
-    if (query.sort !== undefined) {
-  if (!SORT_KEYS.includes(query.sort)) {
-    throw invalid(`sort must be one of: ${SORT_KEYS.join(', ')}`);
-  }
-  clean.sort = query.sort;
-}
 
-if (query.status !== undefined) {
+  if (query.sort !== undefined) {
+    if (!SORT_KEYS.includes(query.sort)) {
+      throw invalid(`sort must be one of: ${SORT_KEYS.join(', ')}`);
+    }
+    clean.sort = query.sort;
+  }
+
+  if (query.status !== undefined) {
     if (!API_STATUSES.includes(query.status)) {
       throw invalid(`status must be one of: ${API_STATUSES.join(', ')}`);
     }
@@ -93,14 +94,9 @@ if (query.status !== undefined) {
   }
 
   if (query.category !== undefined) clean.category = validText(query.category, 'category', MAX_CATEGORY);
-  
-
   if (query.depot !== undefined) clean.depot = validText(query.depot, 'depot', MAX_DEPOT);
-  
 
   return clean;
 }
-
-
 
 module.exports = { validateEquipmentBody, validateEquipmentQuery };

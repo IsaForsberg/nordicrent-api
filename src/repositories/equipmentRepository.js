@@ -1,7 +1,7 @@
 'use strict';
 
 // All SQL for equipment. Only talks to the database: no req/res, no status codes.
-// Errors are not caught here, they go to the route's catch.
+// Errors are not caught here: asyncRoute passes them on to errorHandler.
 class EquipmentRepository {
   // The pool (ready-made MySQL connections) is passed in, so the whole app shares one.
   constructor(pool) {
@@ -12,24 +12,24 @@ class EquipmentRepository {
     const where = ["e.status <> 'retired'"];
     const params = [];
 
-    if (filters.status !== undefined) {                              
+    if (filters.status !== undefined) {
       where.push({
         available: "e.status = 'available'",
         unavailable: "e.status IN ('rented', 'maintenance')",
       }[filters.status]);
     }
 
-    if (filters.category !== undefined) {                            
+    if (filters.category !== undefined) {
       where.push('c.name = ?');
       params.push(filters.category);
     }
 
-    if (filters.depot !== undefined) {  
-      where.push("CONCAT(d.name, ', ', d.city) = ?");                             
+    if (filters.depot !== undefined) {
+      where.push("CONCAT(d.name, ', ', d.city) = ?");
       params.push(filters.depot);
     }
 
-    const orderBy = {                                             
+    const orderBy = {
       default: 'd.city ASC, e.daily_price ASC, e.equipment_id ASC',
       name: 'e.model_name ASC, e.equipment_id ASC',
       dailyRate: 'e.daily_price ASC, e.equipment_id ASC',
@@ -43,7 +43,7 @@ class EquipmentRepository {
        JOIN categories AS c ON c.category_id = e.category_id
        WHERE ${where.join(' AND ')}
        ORDER BY ${orderBy};`,
-       params
+      params
     );
     return rows;
   }
@@ -72,8 +72,8 @@ class EquipmentRepository {
   async retire(id) {
     const [result] = await this.pool.execute(
       `UPDATE equipment
-       SET status='retired'
-       WHERE equipment_id=? AND status<>'retired' AND status<>'rented'`,
+       SET status = 'retired'
+       WHERE equipment_id = ? AND status <> 'retired' AND status <> 'rented'`,
       [id]
     );
     return result.affectedRows;
