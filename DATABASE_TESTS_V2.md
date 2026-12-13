@@ -9,7 +9,7 @@ Each test describes what is tested, how it is run, the expected result and the a
 | DB2-01 | Re-run of DB-01 (JOIN) with the extended v2 seed | 2026-12-04 | Pass |
 | DB2-02 | Privileges of the application user (new GRANTs in v2) | 2026-12-04 | Pass |
 | DB2-03 | Booking status change and equipment status in the same transaction | 2026-12-04 | Pass |
-| DB2-04 | Concurrent bookings of the same item (`SELECT … FOR UPDATE`) | | Not run |
+| DB2-04 | Concurrent bookings of the same item (`SELECT … FOR UPDATE` + `FOR SHARE`) | 2026-12-13 | Failed on the first run (double booking), passed after the fix |
 
 ---
 
@@ -147,8 +147,48 @@ Steps 6–8 show the whole chain: item 11 cannot be picked up for booking 14 unt
 
 **What is tested:** The known limitation from v1 (see Transaction design in the README): two bookings of the same item at the same moment could both pass the overlap check. In v2 the item's row is locked with `SELECT … FOR UPDATE`, so the second booking has to wait and then gets `409`.
 
-**How it is run:** _To be filled in._
+**How it is run:** Two terminals, with the API running. Terminal A plays "the first booking" by hand and keeps the lock open, terminal B sends the second booking through the API while the lock is held.
 
-**Expected result:** _To be filled in._
+Terminal A (the application user, `podman exec -it mysql mysql -u nordicrent_app_user -p nordicrent_api`):
 
-**Actual result:** _Not run yet._
+```sql
+START TRANSACTION;
+SELECT equipment_id, status FROM equipment WHERE equipment_id = 2 FOR UPDATE;
+INSERT INTO bookings (customer_id, start_date, end_date) VALUES (1, '2027-02-10', '2027-02-12');
+INSERT INTO booking_lines (booking_id, equipment_id, daily_price)
+  SELECT LAST_INSERT_ID(), equipment_id, daily_price FROM equipment WHERE equipment_id = 2;
+-- no COMMIT yet: item 2 is locked
+```
+
+Terminal B, while terminal A still holds the lock:
+
+```bash
+curl -i -X POST http://localhost:3000/api/bookings -H "Content-Type: application/json" \
+  -d '{"customerId":2,"startDate":"2027-02-10","endDate":"2027-02-12","items":[{"equipmentId":2,"quantity":1}]}'
+```
+
+Then `COMMIT;` in terminal A (within 50 seconds, `innodb_lock_wait_timeout`), and afterwards:
+
+```sql
+SELECT b.booking_id, b.customer_id, b.start_date, bl.equipment_id
+FROM bookings b JOIN booking_lines bl ON bl.booking_id = b.booking_id
+WHERE b.start_date = '2027-02-10';
+```
+
+**Expected result:** the API request waits at the `FOR UPDATE` in step 5 of `create` until terminal A commits. Then its overlap check sees the committed booking and answers `409 BOOKING_CONFLICT`. Only one booking exists for item 2 on these dates.
+
+**Actual result, first run (2026-12-13, dates 2027-01-10 → 2027-01-12): failed.**
+
+- One request waited longer than 50 seconds for the lock and got `500 INTERNAL_ERROR` (lock wait timeout). The lock itself worked.
+- A second request waited until `COMMIT` and then got **`201 Created`** (booking 19). The database had **two confirmed bookings of item 2 on the same dates** (18 from terminal A, 19 from the API).
+
+**Cause:** MySQL's default isolation level is `REPEATABLE READ` (`SELECT @@transaction_isolation`). A transaction reads from a *snapshot* taken at its first plain `SELECT`. In `create` that is the customer check (step 4), which ran **before** terminal A committed. The `FOR UPDATE` made the request wait, but the overlap check afterwards was a plain `SELECT`, so it read the old snapshot where booking 18 did not exist yet.
+
+**Fix:** the overlap check in `BookingRepository.create` ends with `FOR SHARE`. A locking read (`FOR UPDATE` / `FOR SHARE`) always reads the latest committed rows, not the snapshot. `FOR SHARE` needs only `SELECT` on `bookings` and `booking_lines` (MySQL 8.0.22+), while `FOR UPDATE` would need `UPDATE` on `booking_lines`, which the application user does not have (see the 1142 error in DB2-03). Checked first in a transaction that was rolled back.
+
+**Actual result, second run after the fix (2026-12-13, dates 2027-02-10 → 2027-02-12): passed.**
+
+- Terminal B: `409 Conflict`, `{"error":{"code":"BOOKING_CONFLICT","message":"Equipment already booked on these dates: 2"}}`.
+- The `SELECT` in terminal A: one row, booking 20 (customer 1, item 2). No double booking.
+
+**Known side effect:** a request that waits longer than 50 seconds for a lock gets `500` (MySQL error `ER_LOCK_WAIT_TIMEOUT`). Nothing is saved, the transaction is rolled back. In normal use a booking transaction holds the lock for milliseconds, so this only happens when a lock is held by hand as in this test.

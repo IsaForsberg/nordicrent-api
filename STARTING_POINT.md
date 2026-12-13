@@ -69,7 +69,7 @@ API v2 was built in the same repository, step by step, from 2026-11-27 to 2026-1
 | 9 | `GET /api/depots` | **new** |
 | 10 | `GET /api/bookings` | **new** |
 | 11 | `GET /api/bookings/:id` | **new** |
-| 12 | `POST /api/bookings` | **rebuilt:** moved to `BookingRepository`, `FOR UPDATE` on the items, checks that the customer is not anonymized, `400`/`409` with error codes, `201` + `Location` |
+| 12 | `POST /api/bookings` | **rebuilt:** moved to `BookingRepository`, `FOR UPDATE` on the items and `FOR SHARE` on the overlap check, checks that the customer is not anonymized, `400`/`409` with error codes, `201` + `Location` |
 | 13 | `PATCH /api/bookings/:id/status` | **new:** only `confirmed → active/cancelled` and `active → returned`, the items' status changes in the same transaction |
 | 14 | `POST /api/reports` | **improved:** `checklist` as a list of strings, limits on lengths, returns the report with `id` |
 | 15 | `GET /api/reports/equipment/:id` | **improved:** `_id` → `id` (`toApiReport`), through `ReportService`, old v1 reports shown through an adapter |
@@ -105,7 +105,7 @@ v1 had one class. v2 has **seven** (four repositories, three services). Categori
 |---|---|
 | `2026-02-31` accepted | real calendar check in `bookingValidator.js` → `400` |
 | `getConnection()` outside `try` | the whole transaction inside `try`, `rollback` in `catch`, `release` in `finally` |
-| no lock against parallel bookings | `SELECT … FOR UPDATE` on the items (and on the booking in `changeStatus`) |
+| no lock against parallel bookings | `SELECT … FOR UPDATE` on the items (and on the booking in `changeStatus`), `FOR SHARE` on the overlap check so it reads the latest committed bookings (test DB2-04) |
 | `main: index.js`, no `start`, port 3007 | `main: src/server.js`, `npm start`, port `3000` (from `PORT`) |
 | `validation.js` with true/false | removed, replaced by `validators/` with error codes |
 

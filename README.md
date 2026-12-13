@@ -854,7 +854,7 @@ Two operations change several rows that must stay consistent, so both run as **o
 3. `beginTransaction()`.
 4. **The customer** must exist and not be anonymized (`deleted_at IS NULL`), else `400 INVALID_CUSTOMER`.
 5. **Lock the items:** `SELECT … FROM equipment WHERE equipment_id IN (?, ?) AND status <> 'retired' FOR UPDATE`. Missing or retired → `400 INVALID_EQUIPMENT`. In `maintenance` → `409 EQUIPMENT_UNAVAILABLE`.
-6. **Overlap check:** is any of the items on a `confirmed` or `active` booking whose dates overlap (`start_date <= new end AND end_date >= new start`)? Then `409 BOOKING_CONFLICT`. `<=`/`>=` also block the return day, which gives the buffer day.
+6. **Overlap check:** is any of the items on a `confirmed` or `active` booking whose dates overlap (`start_date <= new end AND end_date >= new start`)? Then `409 BOOKING_CONFLICT`. `<=`/`>=` also block the return day, which gives the buffer day. The query ends with `FOR SHARE`, see below.
 7. `INSERT` into `bookings` (status gets its default value `confirmed`).
 8. One `INSERT … SELECT` per item into `booking_lines`: the daily price is **copied from `equipment`** (a price snapshot). The client can never set the price.
 9. `commit()` and return the new id. The service reads the booking again with `get(id)`, and the route answers `201` + `Location: /api/bookings/<id>`.
@@ -862,6 +862,8 @@ Two operations change several rows that must stay consistent, so both run as **o
 If anything fails, our own `ApiError` or a MySQL error, the `catch` block runs `rollback()` and throws the error on to `errorHandler`. Nothing is saved, not even the lines for the items that were fine. In `finally` the connection is always given back to the pool with `release()`.
 
 **Why `FOR UPDATE`:** without the lock, two requests for the same item at the same moment could both pass the overlap check (neither can see the other's uncommitted booking), and the item would be double-booked. With `FOR UPDATE` the second request has to wait at step 5 until the first one has committed, and then its overlap check sees the new booking and answers `409`. This was a known limitation in v1 and is fixed in v2 (test DB2-04).
+
+**Why `FOR SHARE` on the overlap check:** the lock alone was not enough, test DB2-04 found a double booking on the first run. MySQL uses `REPEATABLE READ`: a transaction reads from a *snapshot* taken at its first plain `SELECT`, here the customer check in step 4, before the other booking was committed. So after waiting for the lock, a plain overlap `SELECT` still read the old snapshot and missed the new booking. A locking read (`FOR SHARE`) always reads the latest committed rows. `FOR SHARE` and not `FOR UPDATE`, because `FOR UPDATE` needs `UPDATE` on `booking_lines`, which the application user does not have.
 
 **Why the checks are in the repository and not in the service:** the check and the insert must be in the same transaction, on the same connection, while the rows are locked. If the service checked first and the repository saved afterwards, another booking could slip in between.
 
