@@ -10,7 +10,7 @@
 
 ## Kvar att göra
 
-**Nu: steg 9** (Postman + `MANUAL_CHECKS.md`) (se [Roadmap](#roadmap)). Steg 8 klart 2026-12-06: alla 15 rutter dokumenterade i `docs/openapi.yaml`, Swagger UI på `/api-docs`. Steg 7 klart 2026-12-06: lärarens frontend serveras från `public/` och fungerar mot API:et. Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
+**Nu: steg 10, inlämning (ZIP)** (se [Lämna in](#lämna-in)). Steg 9 klart 2026-12-13: alla requests körda manuellt i Postman, resultaten i `MANUAL_CHECKS.md`, egen collection + environment exporterade till `postman/`. DB2-04 körd 2026-12-13: hittade en dubbelbokning, fixad med `FOR SHARE`. Steg 8 klart 2026-12-06: alla 15 rutter dokumenterade i `docs/openapi.yaml`, Swagger UI på `/api-docs`. Steg 7 klart 2026-12-06: lärarens frontend serveras från `public/` och fungerar mot API:et. Steg 6 klart 2026-12-06: **alla 15 rutter går genom router → (service) → repository**. Steg 5 klart 2026-12-04, steg 3 och 4 klara 2026-12-01.
 
 - [x] Tagga v1: `git tag -a v1-mysql -m "..."` + `git push origin v1-mysql`
 - [x] Port 3000 i `.env`, `.env.example` och fallbacken i `src/server.js`
@@ -30,14 +30,16 @@
 - [x] Steg 5 (2026-12-04): alla fyra bokningsrutterna genom router → service → repository, se [Steg 5 i delsteg](#steg-5-i-delsteg). Testat med curl och Postman (03, 06). DB2-01, DB2-02 och DB2-03 körda och ifyllda i `DATABASE_TESTS_V2.md`.
 - [x] Steg 6 (2026-12-06): båda rapportrutterna genom router → service → repository, `validation.js` borttagen, se [Steg 6 i delsteg](#steg-6-i-delsteg). Testat med curl och Postman (04: POST 201, GET visar rapporten).
 - [x] Lärarens `04 POST report` gav 400 fram till steg 6 (v1-`validReport` krävde `checklist` som objekt). Fungerar sedan 6.4: 201.
-- [ ] DB2-04 (samtidiga bokningar, `FOR UPDATE`): körs i två terminalfönster samtidigt, inte gjort än.
-- [ ] README: skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
+- [x] DB2-04 (2026-12-13): två terminaler. **Första körningen: dubbelbokning** (bokning 18 + 19, artikel 2, samma datum). Orsak: `REPEATABLE READ` – ögonblicksbilden togs vid kundkollen, så överlappskollen (vanlig SELECT) såg inte bokningen som committades medan vi väntade på `FOR UPDATE`. **Fix:** `FOR SHARE` sist i överlappskollen (låsande läsning = senaste committade raderna; `FOR UPDATE` går inte, kräver UPDATE på `booking_lines` → 1142). Andra körningen: `409 BOOKING_CONFLICT`, en bokning. Dokumenterat i `DATABASE_TESTS_V2.md`, README (Transaction design) och `STARTING_POINT.md`. Bieffekt: väntar en request > 50 s på ett lås blir det 500 (`ER_LOCK_WAIT_TIMEOUT`), inget sparas.
+- [x] README (2026-12-07): skriv in de egna bokningskraven som avviker från lärarens text (minst ett dygn, `quantity` = 1, anonymiserad kund → 400), se beslut 4–6. Görs i steg 10.
 - [x] Steg 7 (2026-12-06): frontend i `public/` med `express.static`, kategori och depå som dropdowns, se [Frontend](#frontend). Testat i webbläsaren med DevTools → Network.
 - [x] Steg 8 (2026-12-06): OpenAPI + Swagger UI, se [OpenAPI och Swagger UI](#openapi-och-swagger-ui).
 - [x] Testdatan återställd 2026-12-06 kväll (`setup.sql` + `seed.sql`): 21 aktiva artiklar (1–22 utom retired 12), 16 bokningar. Rapporterna i MongoDB påverkas inte (4 st: 3 från v1 + 1 från Postman på artikel 1).
-- [ ] README: nämn ändringen i lärarens frontend (dropdowns för kategori och depå från rutt 8–9, `// NordicRent change:` i `public/app.js`) och att designen inte är min. Görs i steg 10.
-- [ ] README: de egna rapportkraven (beslut 9–10): POST 404 för saknad/retired artikel men GET utan MySQL-koll, `checklist` 1–20 punkter à max 100 tecken, `notes` max 1000, v1-adaptern i `toApiReport`. Görs i steg 10.
-- [ ] Postman: `DELETE rented equipment -> 409` (id 4) finns bara i Postman-appen, kommer med i exporten i steg 9.
+- [x] README (2026-12-07): nämn ändringen i lärarens frontend (dropdowns för kategori och depå från rutt 8–9, `// NordicRent change:` i `public/app.js`) och att designen inte är min. Görs i steg 10.
+- [x] README (2026-12-07): de egna rapportkraven (beslut 9–10): POST 404 för saknad/retired artikel men GET utan MySQL-koll, `checklist` 1–20 punkter à max 100 tecken, `notes` max 1000, v1-adaptern i `toApiReport`. Görs i steg 10.
+- [x] Postman: `DELETE rented equipment -> 409` (id 4) och `GET invalid id -> 400` (4294967295) finns med i exporten (2026-12-13).
+- [x] `STARTING_POINT.md` (2026-12-13): v1 (tagg `v1-mysql`) mot v2, alla 15 rutter, åtgärdade svagheter.
+- [x] Steg 9 (2026-12-13): `MANUAL_CHECKS.md` – mapp 01–06 + Swagger. Riktig 409 = överlappande bokning medan en `confirmed` bokning finns. 06 duplicate equipment ger 201 med flit (en rad per fysiskt exemplar, inget unikt namn).
 
 ### Steg 3 i delsteg
 
@@ -189,7 +191,7 @@ _Underlag till `STARTING_POINT.md`._
 | 6 | Rapporter (rutt 14–15) | `validateReportBody` (`checklist` som array av strängar), `_id` → `id`, `ReportRepository` + `ReportService`, `validation.js` borttagen | ✅ |
 | 7 | Frontend | Kopiera `public/`, `express.static` före 404-fallback, testa lista/skapa/redigera/ta bort, DevTools → Network. Extra: kategori och depå som dropdowns | ✅ |
 | 8 | OpenAPI + Swagger UI | `docs/openapi.yaml` (alla 15 rutter, schemas), `swagger-ui-express` + `yamljs` på `/api-docs` | ✅ |
-| 9 | Postman + `MANUAL_CHECKS.md` | Importera, kör manuellt, anteckna faktiska svar, exportera egen collection + environment till `postman/` | ☐ |
+| 9 | Postman + `MANUAL_CHECKS.md` | Importera, kör manuellt, anteckna faktiska svar, exportera egen collection + environment till `postman/` | ✅ |
 | 10 | Dokument + inlämning | `README.md` (inkl. arkitektur), `STARTING_POINT.md`, `.env.example`, ZIP utan `node_modules`/`.env` | ☐ |
 
 `validate*Body` och `toApiEquipment` ligger i steg 3/5/6 eftersom de beror på besluten per resurs; de generella hjälpfunktionerna i steg 1 fungerar likadant överallt.
@@ -336,9 +338,18 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
 
 ## Postman
 
+- Lärarens collection + environment importerade 2026-11-28, ändrade efter min databas (namn på kategori/depå i 6 bodies, `missingId` = `999999`, egna requests i 05: retired 12, rented 4 → 409/200, `DELETE` rented → 409, `4294967295` → 400).
+- Alla requests körda manuellt 2026-12-13 mot en nyss återställd databas, resultat i `MANUAL_CHECKS.md`. Inga testskript.
+- Exporterade 2026-12-13 (Collection v2.1) över de gamla filerna i `postman/`, samma filnamn. Kontrollerat: 39 requests i 6 mappar, inga skript, inga lösenord. `newEquipmentId`/`newBookingId` = `0` i exporten (lärarens platshållare, sätts efter POST).
+
 ---
 
 ## Lämna in
+
+- [ ] Allt committat och pushat (`git status` tomt).
+- [ ] Databasen återställd (`setup.sql` + `seed.sql`) och snabb rökkoll: `npm start`, `/api/health`, `/`, `/api-docs`.
+- [ ] ZIP med `git archive` (bara committade filer → ingen `.env`, inga `node_modules`, ingen `NOTES.md`). Kontrollera innehållet med `unzip -l`.
+- [ ] Lämna in ZIP:en enligt lärarens instruktion.
 
 ---
 
