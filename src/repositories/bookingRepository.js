@@ -2,7 +2,9 @@
 
 const ApiError = require('../utils/ApiError');
 
-// All SQL for bookings. Only talks to the database: no req/res, no status codes.
+// All SQL and transactions for bookings. No req/res.
+// The checks that need locked rows (customer, equipment, overlap, status change)
+// run inside the transaction and throw ApiError, so ROLLBACK happens before the locks are released.
 class BookingRepository {
   constructor(pool) {
     this.pool = pool;
