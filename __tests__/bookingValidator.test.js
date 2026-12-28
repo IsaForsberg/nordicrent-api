@@ -35,3 +35,13 @@ test.each([1, 10])('accepts %s items', (count) => {
   const result = validateBookingBody({ ...validBooking, items: makeItems(count) });
   expect(result.equipmentIds).toHaveLength(count);
 });
+
+test('rejects the same equipment twice in one booking', () => {
+  const items = [
+    { equipmentId: 1, quantity: 1 },
+    { equipmentId: 1, quantity: 1 },
+  ];
+
+  expect(() => validateBookingBody({ ...validBooking, items }))
+    .toThrow('The same equipmentId can only be booked once');
+});
