@@ -2,6 +2,13 @@
 
 const ApiError = require('../utils/ApiError');
 
+// Errors from express.json(), recognised by err.type.
+const BODY_ERRORS = {
+  'entity.parse.failed': { status: 400, code: 'INVALID_JSON', message: 'The JSON request body is malformed' },
+  'entity.too.large': { status: 413, code: 'BODY_TOO_LARGE', message: 'The request body is too large' },
+  'charset.unsupported': { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', message: 'The charset is not supported, use UTF-8' },
+};
+
 function notFound(_req, _res, next) {
   next(new ApiError(404, 'NOT_FOUND', 'Route not found'));
 }
@@ -11,26 +18,16 @@ function errorHandler(err, _req, res, _next) {
   let code;
   let message;
 
-  if (err instanceof ApiError) {
+    if (err instanceof ApiError) {
     status = err.status;
     code = err.code;
     message = err.message;
-  } else if (err.type === 'entity.parse.failed') {
-    status = 400;
-    code = 'INVALID_JSON';
-    message = 'The JSON request body is malformed';
+  } else if (BODY_ERRORS[err.type]) {
+    ({ status, code, message } = BODY_ERRORS[err.type]);
   } else if (err instanceof URIError) {
     status = 400;
     code = 'INVALID_URL';
     message = 'The URL is malformed';
-  } else if (err.type === 'charset.unsupported') {
-    status = 415;
-    code = 'UNSUPPORTED_MEDIA_TYPE';
-    message = 'The charset is not supported, use UTF-8';
-  } else if (err.type === 'entity.too.large') {
-    status = 413;
-    code = 'BODY_TOO_LARGE';
-    message = 'The request body is too large';
   } else if (['ER_DUP_ENTRY', 'ER_ROW_IS_REFERENCED_2'].includes(err.code)) {
     status = 409;
     code = 'DB_CONFLICT';
