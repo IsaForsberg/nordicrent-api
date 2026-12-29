@@ -59,3 +59,13 @@ test('a malformed URL returns 400', async () => {
   expect(response.status).toBe(400);
   expect(response.body.error.code).toBe('INVALID_URL');
 });
+
+test('an unsupported charset returns 415', async () => {
+  const response = await request(app)
+    .post('/api/equipment')
+    .set('Content-Type', 'application/json; charset=latin5')
+    .send('{}');
+
+  expect(response.status).toBe(415);
+  expect(response.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+});
