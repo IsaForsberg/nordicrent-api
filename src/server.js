@@ -3,10 +3,10 @@
 require('dotenv').config();
 const pool = require('./config/db');
 const createApp = require('./app');
-const { connectMongo, closeMongo } = require('./config/mongo');
+const { connectMongo, closeMongo, reportsCollection } = require('./config/mongo');
 
 
-const app = createApp();
+const app = createApp({ pool, reportsCollection });
 
 const PORT = Number(process.env.PORT || 3000);
 

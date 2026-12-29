@@ -4,8 +4,6 @@ const express = require('express');
 const path = require('node:path');
 const swaggerUi = require('swagger-ui-express');
 const YAML = require('yamljs');
-const pool = require('./config/db');
-const { reportsCollection } = require('./config/mongo');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const EquipmentRepository = require('./repositories/equipmentRepository');
 const EquipmentService = require('./services/equipmentService');
@@ -19,7 +17,7 @@ const ReportRepository = require('./repositories/reportRepository');
 const ReportService = require('./services/reportService');
 const createReportRouter = require('./routes/report.routes');
 
-function createApp() {
+function createApp({ pool, reportsCollection }) {
   const app = express();
   app.use(express.json({ limit: '16kb' }));
 
