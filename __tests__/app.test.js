@@ -52,3 +52,10 @@ test('a body larger than 16 kB returns 413', async () => {
   expect(response.status).toBe(413);
   expect(response.body.error.code).toBe('BODY_TOO_LARGE');
 });
+
+test('a malformed URL returns 400', async () => {
+  const response = await request(app).get('/api/equipment/%');
+
+  expect(response.status).toBe(400);
+  expect(response.body.error.code).toBe('INVALID_URL');
+});
