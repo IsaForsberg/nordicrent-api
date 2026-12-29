@@ -23,6 +23,10 @@ function errorHandler(err, _req, res, _next) {
     status = 400;
     code = 'INVALID_URL';
     message = 'The URL is malformed';
+  } else if (err.type === 'charset.unsupported') {
+    status = 415;
+    code = 'UNSUPPORTED_MEDIA_TYPE';
+    message = 'The charset is not supported, use UTF-8';
   } else if (err.type === 'entity.too.large') {
     status = 413;
     code = 'BODY_TOO_LARGE';
