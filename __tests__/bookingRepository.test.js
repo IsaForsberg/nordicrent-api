@@ -136,7 +136,6 @@ describe('when rollback fails', () => {
       .rejects.toMatchObject({ status: 400, code: 'INVALID_CUSTOMER' });
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
-});
 
   test('changeStatus still gives the original error', async () => {
     const { connection, repository } = makeRepository([[]]); // unknown booking
@@ -146,3 +145,4 @@ describe('when rollback fails', () => {
       .rejects.toMatchObject({ status: 404, code: 'BOOKING_NOT_FOUND' });
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
+});
