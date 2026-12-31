@@ -118,3 +118,22 @@ describe('changeStatus', () => {
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('when rollback fails', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('create still gives the original error', async () => {
+    const { connection, repository } = makeRepository([[]]); // unknown customer
+    connection.rollback.mockRejectedValue(new Error('Connection lost'));
+
+    await expect(repository.create(input))
+      .rejects.toMatchObject({ status: 400, code: 'INVALID_CUSTOMER' });
+    expect(connection.release).toHaveBeenCalledTimes(1);
+  });
+});
