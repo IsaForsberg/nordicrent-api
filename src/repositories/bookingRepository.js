@@ -201,7 +201,11 @@ class BookingRepository {
 
       await connection.commit();
     } catch (error) {
-      await connection.rollback();
+            try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('NordicRent rollback failed:', rollbackError);
+      }
       throw error;
     } finally {
       connection.release();
