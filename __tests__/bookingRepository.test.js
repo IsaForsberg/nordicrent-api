@@ -137,3 +137,12 @@ describe('when rollback fails', () => {
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
 });
+
+  test('changeStatus still gives the original error', async () => {
+    const { connection, repository } = makeRepository([[]]); // unknown booking
+    connection.rollback.mockRejectedValue(new Error('Connection lost'));
+
+    await expect(repository.changeStatus(999, 'cancelled', ['confirmed']))
+      .rejects.toMatchObject({ status: 404, code: 'BOOKING_NOT_FOUND' });
+    expect(connection.release).toHaveBeenCalledTimes(1);
+  });
