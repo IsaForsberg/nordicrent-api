@@ -8,6 +8,16 @@ const {
   checkCanBePickedUp
 } = require('../rules/bookingRules');
 
+// Undoes the transaction. If that fails too, the failure is only logged,
+// so the caller still gets the error that started it.
+async function undo(connection) {
+  try {
+    await connection.rollback();
+  } catch (rollbackError) {
+    console.error('NordicRent rollback failed:', rollbackError);
+  }
+}
+
 // All SQL and transactions for bookings. No req/res.
 // The checks that need locked rows (customer, equipment, overlap, status change)
 // run inside the transaction and throw ApiError, so ROLLBACK happens before the locks are released.
@@ -136,11 +146,7 @@ class BookingRepository {
       return bookingId;
     } catch (error) {
       // Any error above (our own 400/409 or a MySQL error) undoes everything.
-      try {
-      await connection.rollback();
-    } catch (rollbackError) {
-      console.error('NordicRent rollback failed:', rollbackError);
-    }
+     await undo(connection);
       throw error;
     } finally {
       // The connection goes back to the pool, success or not.
@@ -201,11 +207,7 @@ class BookingRepository {
 
       await connection.commit();
     } catch (error) {
-            try {
-        await connection.rollback();
-      } catch (rollbackError) {
-        console.error('NordicRent rollback failed:', rollbackError);
-      }
+        await undo(connection);
       throw error;
     } finally {
       connection.release();
