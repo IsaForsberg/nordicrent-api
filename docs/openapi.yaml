@@ -659,7 +659,7 @@ components:
   responses:
     BadRequest:
       description: >
-        Invalid input. Codes: VALIDATION_ERROR, INVALID_ID, INVALID_JSON,
+        Invalid input. Codes: VALIDATION_ERROR, INVALID_ID, INVALID_URL, INVALID_JSON,
         INVALID_CATEGORY, INVALID_DEPOT, INVALID_CUSTOMER, INVALID_EQUIPMENT,
         DB_INVALID_INPUT.
       content:

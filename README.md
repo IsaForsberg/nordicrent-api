@@ -1,4 +1,4 @@
-# NordicRent API v2
+# NordicRent API v3
 
 Backend for NordicRent, a Scandinavian startup that rents out outdoor equipment (kayaks, tents, bikes, skis) from depots in several cities. Customers book equipment for a date range, pick it up at a depot and return it. Staff write condition reports for the equipment.
 
@@ -10,6 +10,8 @@ The backend consists of:
 - API documentation in `docs/openapi.yaml`, shown with **Swagger UI** on `/api-docs`
 
 > Final project in the course *API Development & REST API*, Backend Web Developer (YH). It builds on the final project from the course *Databashantering MySQL* (tag `v1-mysql`). What existed before and what was added in v2 is described in [`STARTING_POINT.md`](STARTING_POINT.md).
+
+> **v3** adds automated tests in the course *Unit testing, TDD & Jest*. The API works the same as in v2, except for three small error-handling improvements. See [`STARTING_POINT_V3.md`](STARTING_POINT_V3.md), [`TEST_PLAN.md`](TEST_PLAN.md) and [`TDD_LOG.md`](TDD_LOG.md).
 
 ---
 
@@ -32,11 +34,12 @@ The backend consists of:
 15. [Frontend](#frontend)
 16. [API documentation (OpenAPI and Swagger UI)](#api-documentation-openapi-and-swagger-ui)
 17. [Postman](#postman)
-18. [Manual checks and database tests](#manual-checks-and-database-tests)
-19. [Database design](#database-design)
-20. [SQL queries](#sql-queries)
-21. [MySQL vs MongoDB](#mysql-vs-mongodb)
-22. [Security](#security)
+18. [Automated tests](#automated-tests)
+19. [Manual checks and database tests](#manual-checks-and-database-tests)
+20. [Database design](#database-design)
+21. [SQL queries](#sql-queries)
+22. [MySQL vs MongoDB](#mysql-vs-mongodb)
+23. [Security](#security)
 
 ---
 
@@ -75,8 +78,9 @@ Each step is explained in detail below.
 | **dotenv** | reads the settings from `.env` into `process.env` |
 | **swagger-ui-express** + **yamljs** | shows `docs/openapi.yaml` as Swagger UI on `/api-docs` |
 | **Postman** | manual API calls (collection and environment in `postman/`) |
+| **Jest** + **Supertest** | automated unit and HTTP tests (only for development) |
 
-The code is JavaScript with CommonJS (`require` / `module.exports`). There are no automated tests (not part of the assignment); everything is verified manually, see [Manual checks](#manual-checks-and-database-tests).
+The code is JavaScript with CommonJS (`require` / `module.exports`). v2 was only verified manually, see [Manual checks](#manual-checks-and-database-tests). v3 adds automated tests, see [Automated tests](#automated-tests).
 
 ## Installation
 
@@ -470,11 +474,11 @@ Every error has the same JSON format, whatever caused it:
 
 | Status | When | Codes |
 |---|---|---|
-| `400` | invalid id in the URL, invalid or missing fields, unknown fields, malformed JSON, unknown name/customer/item in the body | `INVALID_ID`, `VALIDATION_ERROR`, `INVALID_JSON`, `INVALID_CATEGORY`, `INVALID_DEPOT`, `INVALID_CUSTOMER`, `INVALID_EQUIPMENT`, `DB_INVALID_INPUT` |
+| `400` | invalid id in the URL, malformed URL, invalid or missing fields, unknown fields, malformed JSON, unknown name/customer/item in the body | `INVALID_ID`, `INVALID_URL`, `VALIDATION_ERROR`, `INVALID_JSON`, `INVALID_CATEGORY`, `INVALID_DEPOT`, `INVALID_CUSTOMER`, `INVALID_EQUIPMENT`, `DB_INVALID_INPUT` |
 | `404` | the resource in the URL does not exist (or is retired), or the route does not exist | `EQUIPMENT_NOT_FOUND`, `BOOKING_NOT_FOUND`, `NOT_FOUND` |
 | `409` | a real conflict with the current state of the data | `EQUIPMENT_RENTED`, `EQUIPMENT_UNAVAILABLE`, `BOOKING_CONFLICT`, `INVALID_STATUS_TRANSITION`, `DB_CONFLICT` |
 | `413` | the JSON body is larger than 16 kB | `BODY_TOO_LARGE` |
-| `415` | POST/PUT/PATCH without `Content-Type: application/json` | `UNSUPPORTED_MEDIA_TYPE` |
+| `415` | POST/PUT/PATCH without `Content-Type: application/json`, or with an unsupported charset | `UNSUPPORTED_MEDIA_TYPE` |
 | `500` | an unexpected error (the details are only logged in the terminal) | `INTERNAL_ERROR` |
 
 **400 or 404?** `404` is about the resource **in the URL** (`/api/equipment/999999`). If the body points to something that does not exist (`"category": "Spaceship"`, `"customerId": 999`), the client sent invalid data, so it is `400`.
@@ -628,12 +632,16 @@ curl -i -X POST $BASE/api/equipment -d 'name=Tent'
 ```
 nordicrent-api/
 ├── .env.example              # the settings, without real secrets
-├── package.json              # dependencies + "npm start"
+├── package.json              # dependencies + "npm start" and "npm test"
 ├── README.md                 # this file
 ├── STARTING_POINT.md         # what existed from the MySQL course, what v2 added
+├── STARTING_POINT_V3.md      # what existed in v2, what v3 added
+├── TEST_PLAN.md              # why these tests, what is mocked, what is not tested
+├── TDD_LOG.md                # two RED → GREEN → REFACTOR cycles
 ├── MANUAL_CHECKS.md          # what Postman/Swagger actually returned
 ├── DATABASE_TESTS.md         # database tests v1
 ├── DATABASE_TESTS_V2.md      # database tests v2 (privileges, transactions, locking)
+├── __tests__/                # automated tests (Jest and Supertest)
 ├── database/
 │   ├── setup.sql             # tables, constraints, application user + GRANTs
 │   ├── seed.sql              # sample data
@@ -658,6 +666,8 @@ nordicrent-api/
     │   ├── equipmentService.js
     │   ├── bookingService.js
     │   └── reportService.js
+    ├── rules/                # pure booking rules, no SQL
+    │   └── bookingRules.js
     ├── repositories/         # SQL and MongoDB calls only
     │   ├── equipmentRepository.js
     │   ├── lookupRepository.js
@@ -707,7 +717,7 @@ If everything is fine, the service saves with `repository.update(…)`, reads th
 
 ### Dependency injection
 
-The classes do not create or import what they depend on: they get it through the `constructor` and keep it in `this`. Everything is put together in one place, `createApp()` in `src/app.js`:
+The classes do not create or import what they depend on: they get it through the `constructor` and keep it in `this`. Everything is put together in one place, `createApp({ pool, reportsCollection })` in `src/app.js`. Since v3, `createApp` also receives the database connections from outside: `server.js` passes in the real ones and the tests pass in fake ones.
 
 ```js
 const equipmentRepository = new EquipmentRepository(pool);
@@ -821,6 +831,8 @@ throw new ApiError(404, 'EQUIPMENT_NOT_FOUND', 'Equipment not found');
 |---|---|---|
 | `ApiError` | its own status | its own code |
 | malformed JSON (from `express.json()`) | `400` | `INVALID_JSON` |
+| malformed URL, for example `/api/equipment/%` | `400` | `INVALID_URL` |
+| unsupported charset in `Content-Type` | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | body larger than 16 kB (`express.json({ limit: '16kb' })`) | `413` | `BODY_TOO_LARGE` |
 | MySQL `ER_DUP_ENTRY` (1062), `ER_ROW_IS_REFERENCED_2` (1451) | `409` | `DB_CONFLICT` |
 | MySQL `ER_CHECK_CONSTRAINT_VIOLATED` (3819), `ER_NO_REFERENCED_ROW_2` (1452) | `400` | `DB_INVALID_INPUT` |
@@ -859,13 +871,15 @@ Two operations change several rows that must stay consistent, so both run as **o
 8. One `INSERT … SELECT` per item into `booking_lines`: the daily price is **copied from `equipment`** (a price snapshot). The client can never set the price.
 9. `commit()` and return the new id. The service reads the booking again with `get(id)`, and the route answers `201` + `Location: /api/bookings/<id>`.
 
-If anything fails, our own `ApiError` or a MySQL error, the `catch` block runs `rollback()` and throws the error on to `errorHandler`. Nothing is saved, not even the lines for the items that were fine. In `finally` the connection is always given back to the pool with `release()`.
+If anything fails, our own `ApiError` or a MySQL error, the `catch` block runs `rollback()` (through `undo(connection)`) and throws the error on to `errorHandler`. If `rollback()` fails too, that is only logged, so the original error is not lost. Nothing is saved, not even the lines for the items that were fine. In `finally` the connection is always given back to the pool with `release()`.
 
 **Why `FOR UPDATE`:** without the lock, two requests for the same item at the same moment could both pass the overlap check (neither can see the other's uncommitted booking), and the item would be double-booked. With `FOR UPDATE` the second request has to wait at step 5 until the first one has committed, and then its overlap check sees the new booking and answers `409`. This was a known limitation in v1 and is fixed in v2 (test DB2-04).
 
 **Why `FOR SHARE` on the overlap check:** the lock alone was not enough, test DB2-04 found a double booking on the first run. MySQL uses `REPEATABLE READ`: a transaction reads from a *snapshot* taken at its first plain `SELECT`, here the customer check in step 4, before the other booking was committed. So after waiting for the lock, a plain overlap `SELECT` still read the old snapshot and missed the new booking. A locking read (`FOR SHARE`) always reads the latest committed rows. `FOR SHARE` and not `FOR UPDATE`, because `FOR UPDATE` needs `UPDATE` on `booking_lines`, which the application user does not have.
 
-**Why the checks are in the repository and not in the service:** the check and the insert must be in the same transaction, on the same connection, while the rows are locked. If the service checked first and the repository saved afterwards, another booking could slip in between.
+**Where the rules are:** the rules themselves are pure functions in `src/rules/bookingRules.js`. `BookingRepository` calls them inside the transaction.
+
+**Why the checks run in the repository and not in the service:** the check and the insert must be in the same transaction, on the same connection, while the rows are locked. If the service checked first and the repository saved afterwards, another booking could slip in between.
 
 ### `PATCH /api/bookings/:id/status` (`changeStatus`)
 
@@ -927,7 +941,28 @@ The folder `postman/` has my exported files:
 | `customerId` | `1` | an active customer |
 | `missingId` | `999999` | does not exist → `404`. Not `4294967295`, which is above the `INT` limit and gives `400` here, see [IDs](#ids). |
 
-The ids in the bodies are written without quotes (`"customerId": {{customerId}}`), so they are sent as numbers. The files contain no passwords and no test scripts: everything is checked manually, and the results are in `MANUAL_CHECKS.md`.
+The ids in the bodies are written without quotes (`"customerId": {{customerId}}`), so they are sent as numbers. The files contain no passwords and no test scripts: they are for manual checks, and the results are in `MANUAL_CHECKS.md`. The automated tests are in `__tests__/`.
+
+## Automated tests
+
+```bash
+npm ci
+npm test                 # all tests
+npm run test:coverage    # with coverage
+```
+
+No database and no `.env` are needed: the tests use fake connections and never touch real data.
+
+| Type | What runs for real | What is mocked |
+|---|---|---|
+| Unit | one function or class | its repository or database connection |
+| HTTP (`app.test.js`, `*.api.test.js`) | route, service, repository and error handling | the MySQL pool and the MongoDB collection |
+
+There are no automated integration tests against real databases. What the tests do not prove is described in [`TEST_PLAN.md`](TEST_PLAN.md).
+
+**AI help:** I used an AI tool (Claude) as a tutor in v3. I wrote the validator, service and first HTTP tests with its hints and corrections. It drafted the tests for `BookingRepository`, the booking and report routes, `bookingRules.js` and parts of the documentation.
+
+---
 
 ## Manual checks and database tests
 
