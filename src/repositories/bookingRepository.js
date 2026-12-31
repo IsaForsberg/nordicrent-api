@@ -136,7 +136,11 @@ class BookingRepository {
       return bookingId;
     } catch (error) {
       // Any error above (our own 400/409 or a MySQL error) undoes everything.
+      try {
       await connection.rollback();
+    } catch (rollbackError) {
+      console.error('NordicRent rollback failed:', rollbackError);
+    }
       throw error;
     } finally {
       // The connection goes back to the pool, success or not.
