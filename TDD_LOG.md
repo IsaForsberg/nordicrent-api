@@ -62,3 +62,69 @@ Tests: 52 passed, 52 total
 
 - The tests made the refactoring safe: they caught a mistake I did not see myself.
 - **Remaining risk:** other errors from Express that I have not thought of still give `500`.
+
+
+---
+
+## Cycle 2: the original error should survive a failed rollback (2026-12-31)
+
+### Behaviour
+
+- **Problem in v2:** if `rollback()` failed in `BookingRepository`, for example because the connection was lost, that error replaced the original one. The client got `500` instead of the real reason, for example `400 INVALID_CUSTOMER`.
+- **Why it matters:** the first error explains what went wrong. Without it, both the client and the error log are misleading.
+- **Unchanged from v2:** the SQL, the order of the queries and all error codes.
+
+### RED
+
+Test in `__tests__/bookingRepository.test.js`, where both the customer is unknown and `rollback()` fails (commit `28226fa`):
+
+```
+npm test -- bookingRepository
+
+● when rollback fails › create still gives the original error
+  - "code": "INVALID_CUSTOMER",
+  - "status": 400,
+  + [Error: Connection lost]
+```
+
+This is the right failure: `throw error` came after `await connection.rollback()`, so it never ran when rollback failed.
+
+### GREEN
+
+Smallest change: a `try/catch` around `rollback()` in `create`, which only logs the second error (commit `2fa6e34`).
+
+```
+Tests: 61 passed, 61 total
+```
+
+### ITERATE
+
+`changeStatus` had the same problem.
+
+**RED** (commit `2b3323c`):
+
+```
+● when rollback fails › changeStatus still gives the original error
+  - "code": "BOOKING_NOT_FOUND",
+  - "status": 404,
+  + [Error: Connection lost]
+```
+
+**GREEN** (commit `8df67ca`): the same `try/catch` in `changeStatus`.
+
+```
+Tests: 62 passed, 62 total
+```
+
+### REFACTOR
+
+The same lines were now in two places, so I moved them to one function, `undo(connection)`.
+
+```
+Tests: 62 passed, 62 total
+```
+
+### What I learned
+
+- An error in the error handling can hide the real problem.
+- **What the tests do not prove:** `rollback()` is a mock. The tests show that my code calls it, not that MySQL really undoes the changes.
