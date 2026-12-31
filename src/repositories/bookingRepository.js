@@ -1,6 +1,12 @@
 'use strict';
 
 const ApiError = require('../utils/ApiError');
+const {
+  checkCanBeBooked,
+  checkNoConflicts,
+  checkStatusChange,
+  checkCanBePickedUp
+} = require('../rules/bookingRules');
 
 // All SQL and transactions for bookings. No req/res.
 // The checks that need locked rows (customer, equipment, overlap, status change)
@@ -89,18 +95,7 @@ class BookingRepository {
         equipmentIds
       );
 
-      const found = items.map((item) => item.equipment_id);
-      const missing = equipmentIds.filter((id) => !found.includes(id));
-      if (missing.length > 0) {
-        throw new ApiError(400, 'INVALID_EQUIPMENT', `Unknown equipment: ${missing.join(', ')}`);
-      }
-
-      const inMaintenance = items
-        .filter((item) => item.status === 'maintenance')
-        .map((item) => item.equipment_id);
-      if (inMaintenance.length > 0) {
-        throw new ApiError(409, 'EQUIPMENT_UNAVAILABLE', `Equipment in maintenance: ${inMaintenance.join(', ')}`);
-      }
+      checkCanBeBooked(equipmentIds, items);
 
       // 3. Overlap check (<= and >= give the buffer day), same rule as v1.
       //    FOR SHARE makes it a locking read: it reads the latest committed rows,
@@ -117,10 +112,7 @@ class BookingRepository {
          FOR SHARE`,
         [...equipmentIds, endDate, startDate]
       );
-      if (conflicts.length > 0) {
-        const ids = conflicts.map((row) => row.equipment_id).join(', ');
-        throw new ApiError(409, 'BOOKING_CONFLICT', `Equipment already booked on these dates: ${ids}`);
-      }
+      checkNoConflicts(conflicts);
 
       // 4. The booking. Status gets its default value 'confirmed'.
       const [result] = await connection.execute(
@@ -166,11 +158,7 @@ class BookingRepository {
       if (bookings.length === 0) {
         throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
       }
-      const currentStatus = bookings[0].status;
-      if (!allowedFrom.includes(currentStatus)) {
-        throw new ApiError(409, 'INVALID_STATUS_TRANSITION',
-          `Cannot change status from ${currentStatus} to ${newStatus}`);
-      }
+      checkStatusChange(bookings[0].status, newStatus, allowedFrom);
 
       // 2. Picked up: every item must be in the depot, then they become rented.
       if (newStatus === 'active') {
@@ -183,13 +171,7 @@ class BookingRepository {
            FOR UPDATE OF e`,
           [id]
         );
-        const notAvailable = items
-          .filter((item) => item.status !== 'available')
-          .map((item) => item.equipment_id);
-        if (notAvailable.length > 0) {
-          throw new ApiError(409, 'EQUIPMENT_UNAVAILABLE',
-            `Equipment not available for pickup: ${notAvailable.join(', ')}`);
-        }
+        checkCanBePickedUp(items);
         await connection.execute(
           `UPDATE equipment SET status = 'rented'
            WHERE equipment_id IN (SELECT equipment_id FROM booking_lines WHERE booking_id = ?)`,
