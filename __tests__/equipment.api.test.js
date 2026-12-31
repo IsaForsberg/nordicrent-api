@@ -19,6 +19,10 @@ beforeEach(() => {
   app = createApp({ pool });
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 test('GET /api/equipment returns 200 and a list', async () => {
   pool.execute.mockResolvedValue([[kayakRow]]);
 
@@ -54,8 +58,6 @@ test('a database error returns 500 without private details', async () => {
   expect(response.body).toEqual({
     error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
   });
-
-  console.error.mockRestore();
 });
 
 test('DELETE returns 204 and an empty body', async () => {
